@@ -1,0 +1,141 @@
+<ion-content>
+  <!-- ============ Non connecté : un compte est requis pour signaler ============ -->
+  @if (auth.ready() && !auth.me()) {
+    <div class="page gate">
+      <span class="gate-ico"><ww-icon name="lock" [size]="40" /></span>
+      <h1>Connectez-vous pour signaler</h1>
+      <p class="sub">Un compte est requis pour signaler un problème ou confirmer un signalement. La carte reste consultable sans compte.</p>
+      <button type="button" class="cta" (click)="goLogin()"><ww-icon name="user" [size]="24" /> Se connecter ou s’inscrire</button>
+      <button type="button" class="cta ghost" (click)="closeForm()">Retour à la carte</button>
+    </div>
+  } @else if (!auth.ready()) {
+    <div class="page"><p class="muted">Chargement…</p></div>
+  } @else if (step() === 'form') {
+    <!-- ============ Écran 6 : signaler un problème ============ -->
+    <div class="page">
+      <header class="head">
+        <div>
+          <h1>Signaler un problème</h1>
+          <p class="sub">Aidez la communauté en 2 clics</p>
+        </div>
+        <button type="button" class="round-btn" aria-label="Fermer" (click)="closeForm()"><ww-icon name="close" [size]="24" /></button>
+      </header>
+
+      <h2>Que se passe-t-il ?</h2>
+      <div class="types" role="radiogroup" aria-label="Type de problème">
+        @for (t of types; track t) {
+          <button
+            type="button"
+            class="type"
+            role="radio"
+            [attr.aria-checked]="type() === t"
+            [class.on]="type() === t"
+            (click)="pickType(t)"
+          >
+            <span class="t-ico" [class]="'tone-' + ui[t].tone + ' k-' + t"><ww-icon [name]="ui[t].icon" [size]="30" /></span>
+            <b>{{ ui[t].label }}</b>
+            @if (type() === t) {
+              <span class="t-check"><ww-icon name="check" [size]="20" [stroke]="3" /></span>
+            }
+          </button>
+        }
+      </div>
+
+      <div class="place">
+        <span class="p-ico"><ww-icon name="pin" [size]="26" /></span>
+        <span class="p-txt">
+          <small>{{ posTitle() }}</small>
+          <b>{{ place() }}</b>
+        </span>
+        <button type="button" class="link" (click)="openAdjust()" [disabled]="locating()">Ajuster</button>
+      </div>
+      @if (posKind() === 'fallback') {
+        <p class="hint">Position indisponible (GPS ou autorisation) : touchez « Ajuster » pour placer le signalement.</p>
+      }
+      @if (outsideZone()) {
+        <p class="hint">Cette position est hors de la zone pilote (Technopôle d’El Ghazala) : peu de monde la verra.</p>
+      }
+
+      <input #fileEl class="file" type="file" accept="image/jpeg,image/png" (change)="onFile($event)" />
+      @if (photo(); as ph) {
+        <div class="photo-prev">
+          <img [src]="ph" alt="Photo du signalement" />
+          <span class="pp-txt"><b>Photo ajoutée</b><small>Réduite pour l’envoi</small></span>
+          <button type="button" class="round-btn small" aria-label="Retirer la photo" (click)="removePhoto()"><ww-icon name="trash" [size]="20" /></button>
+        </div>
+      } @else {
+        <button type="button" class="photo" [disabled]="photoBusy()" (click)="fileEl.click()">
+          <ww-icon name="camera" [size]="34" />
+          <b>{{ photoBusy() ? 'Traitement de la photo…' : 'Ajouter une photo' }}</b>
+          <small>Optionnel · JPG ou PNG, 5 Mo max</small>
+        </button>
+      }
+      @if (photoError()) {
+        <p class="err" role="alert">{{ photoError() }}</p>
+      }
+
+      @if (dup(); as d) {
+        <section class="dup" role="alert">
+          <b>Un signalement identique existe déjà à environ {{ fmtDist(d.dist) }}.</b>
+          <small>Le confirmer évite les doublons et prolonge sa validité.</small>
+          <div class="dup-actions">
+            <button type="button" class="mini ok" [disabled]="submitting()" (click)="confirmDuplicate()"><ww-icon name="check" [size]="20" /> Le confirmer</button>
+            <button type="button" class="mini" [disabled]="submitting()" (click)="keepAnyway()">Signaler quand même</button>
+          </div>
+        </section>
+      }
+
+      <div class="foot">
+        @if (error()) {
+          <p class="err" role="alert">{{ error() }}</p>
+        }
+        @if (!type()) {
+          <p class="note">Choisissez d’abord ce qui se passe.</p>
+        } @else {
+          <p class="note">Votre signalement reste visible 24 h pour la communauté.</p>
+        }
+        <button type="button" class="cta" [disabled]="!canSubmit()" (click)="submit()">
+          <ww-icon name="check" [size]="26" [stroke]="2.6" /> {{ submitting() ? 'Envoi…' : 'Valider le signalement' }}
+        </button>
+      </div>
+    </div>
+
+    <!-- Ajuster la position : on déplace la carte sous le repère central -->
+    @if (adjusting()) {
+      <div class="adjust">
+        <div #adjEl class="adj-map"></div>
+        <span class="adj-pin"><span class="wpin dark"><span class="wpin-head"><ww-icon name="pin" [size]="20" [stroke]="2.2" /></span><span class="wpin-stem"></span><span class="wpin-dot"></span></span></span>
+        <div class="adj-top">
+          <button type="button" class="round-btn" aria-label="Annuler" (click)="closeAdjust()"><ww-icon name="close" [size]="24" /></button>
+          <span class="adj-help">Déplacez la carte pour placer le repère</span>
+        </div>
+        <div class="adj-bottom">
+          <button type="button" class="cta" (click)="confirmAdjust()"><ww-icon name="check" [size]="26" [stroke]="2.6" /> Valider la position</button>
+        </div>
+      </div>
+    }
+  } @else {
+    <!-- ============ Écran 7 : confirmation d'envoi ============ -->
+    @if (done(); as d) {
+      <div class="page done">
+        <div class="ok-ring"><span class="ok-dot"><ww-icon name="check" [size]="64" [stroke]="2.6" /></span></div>
+        <h1 class="thanks">Merci !</h1>
+        <p class="sub center">Votre signalement a été envoyé et sera visible par la communauté pendant 24 h.</p>
+
+        <section class="recap">
+          <div class="r-top">
+            <span class="r-chip" [class]="'tone-' + ui[d.type].tone"><ww-icon [name]="ui[d.type].icon" [size]="22" /> {{ ui[d.type].label }}</span>
+            <span class="r-code">{{ d.code }}</span>
+          </div>
+          <div class="r-line"><ww-icon name="pin" [size]="22" /> {{ d.place }}</div>
+          <div class="r-line"><i class="dot"></i> Statut · Reçu à l'instant</div>
+        </section>
+
+        <div class="foot">
+          <button type="button" class="cta" (click)="backToMap()"><ww-icon name="pin" [size]="24" /> Retour à la carte</button>
+          <button type="button" class="cta ghost" (click)="another()">Signaler un autre problème</button>
+        </div>
+      </div>
+    }
+  }
+</ion-content>

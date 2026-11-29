@@ -15,6 +15,8 @@ import { AuthService } from '../../core/auth.service';
 import { COLLECTIONS, PointEauRepos, ReportType, Signalement, ZoneOmbre } from '../../core/models';
 import { IconName, svg } from '../../core/icons';
 import { WwIconComponent } from '../../core/ww-icon.component';
+import { REPORT_UI, ReportService, isRemoved } from '../../core/report.service';
+import { ReportSheetComponent } from './report-sheet.component';
 import { PrefsService } from '../../core/prefs.service';
 import { Mode, WeatherService } from '../../core/weather.service';
 import {
@@ -35,12 +37,8 @@ const POINT_INFO: Record<string, { icon: IconName; tone: Tone; label: string }> 
   abri: { icon: 'umbrella', tone: 'amber', label: 'Abri' },
 };
 
-const REPORT_INFO: Record<ReportType, { icon: IconName; tone: Tone; label: string }> = {
-  ombre: { icon: 'sun', tone: 'amber', label: "Manque d'ombre" },
-  boue: { icon: 'drop', tone: 'amber', label: 'Boue / flaques' },
-  inondation: { icon: 'waves', tone: 'red', label: 'Zone inondée' },
-  trottoir: { icon: 'barrier', tone: 'red', label: 'Trottoir bloqué' },
-};
+// Couleur des épingles de signalement sur la carte (le détail est dans ReportSheetComponent)
+const REPORT_PIN_TONE: Record<ReportType, Tone> = { ombre: 'amber', boue: 'amber', inondation: 'red', trottoir: 'red' };
 
 const KINDS: { id: DraftKind; emoji: string; label: string }[] = [
   { id: 'eau', emoji: '💧', label: "Point d'eau" },
@@ -57,7 +55,7 @@ const fmtScore = (n: number) => n.toFixed(1).replace('.', ',');
   selector: 'app-carte',
   templateUrl: 'carte.page.html',
   styleUrls: ['carte.page.scss'],
-  imports: [IonButton, IonChip, IonContent, IonInput, IonLabel, IonRange, WwIconComponent],
+  imports: [IonButton, IonChip, IonContent, IonInput, IonLabel, IonRange, WwIconComponent, ReportSheetComponent],
 })
 export class CartePage implements OnInit, OnDestroy {
   @ViewChild('mapEl', { static: true }) mapEl!: ElementRef<HTMLDivElement>;
@@ -69,6 +67,7 @@ export class CartePage implements OnInit, OnDestroy {
   private auth = inject(AuthService);
   private routing = inject(ItineraryService);
   private prefs = inject(PrefsService);
+  private reportSvc = inject(ReportService);
   readonly weather = inject(WeatherService);
 
   readonly isAdmin = this.auth.isAdmin;
@@ -86,6 +85,17 @@ export class CartePage implements OnInit, OnDestroy {
     query(collection(this.firestore, COLLECTIONS.signalements), where('expiresAt', '>', Timestamp.now())),
     { idField: 'id' },
   ) as unknown as Observable<Signalement[]>;
+
+  // ---------- Détail d'un signalement (écran 8) ----------
+  selectedReport = signal<Signalement | null>(null);
+  selectedDistance = computed(() => {
+    const r = this.selectedReport();
+    const me = this.meLLSig();
+    return r && me ? haversine(me, r) : null;
+  });
+  private meLLSig = signal<LL | null>(null);
+  private selRing?: L.Marker;
+  private pendingFocus: { id: string; lat: number; lng: number } | null = null;
 
   private map!: L.Map;
   private layers: Record<LayerKey, L.LayerGroup> = {
@@ -198,13 +208,33 @@ export class CartePage implements OnInit, OnDestroy {
       error: (e) => console.error(e),
     }));
     this.subs.add(this.signalements$.subscribe({
-      next: (s) => { this.lastSignalements = s; this.renderSignalements(s); if (this.view() === 'routes') this.recompute(); },
+      next: (all) => {
+        // Un signalement infirmé par 3 personnes est retiré de la carte et des calculs d'itinéraire
+        const s = all.filter((r) => !isRemoved(r));
+        this.lastSignalements = s;
+        this.renderSignalements(s);
+        this.syncSelected(s);
+        if (this.view() === 'routes') this.recompute();
+      },
       error: (e) => console.error(e),
     }));
   }
 
   ionViewDidEnter() {
     setTimeout(() => this.map?.invalidateSize(), 0);
+    // Retour du formulaire de signalement : on montre le signalement qui vient d'être envoyé / confirmé
+    const f = this.reportSvc.focus();
+    if (f) {
+      this.reportSvc.focus.set(null);
+      this.pendingFocus = f;
+      this.backToMapIfNeeded();
+      this.map.flyTo([f.lat, f.lng], 18);
+      this.syncSelected(this.lastSignalements);
+    }
+  }
+
+  private backToMapIfNeeded() {
+    if (this.view() !== 'map') this.backFromRoutes();
   }
 
   ngOnDestroy() {
@@ -332,15 +362,55 @@ export class CartePage implements OnInit, OnDestroy {
   private renderSignalements(items: Signalement[]) {
     this.layers.signalements.clearLayers();
     for (const s of items) {
-      const info = REPORT_INFO[s.type];
+      const info = REPORT_UI[s.type];
       if (!info || typeof s.lat !== 'number' || typeof s.lng !== 'number') continue;
-      const lines: string[] = [];
-      if (s.note) lines.push(s.note);
-      if (s.expiresAt) lines.push(`Valable jusqu’au ${s.expiresAt.toDate().toLocaleString('fr-FR')}`);
-      L.marker([s.lat, s.lng], { icon: this.pin(info.icon, info.tone) })
-        .bindPopup(this.popup(info.label, lines, { col: COLLECTIONS.signalements, id: s.id }))
+      L.marker([s.lat, s.lng], { icon: this.pin(info.icon, REPORT_PIN_TONE[s.type]) })
+        .on('click', () => this.openReport(s))
         .addTo(this.layers.signalements);
     }
+  }
+
+  openReport(s: Signalement) {
+    this.cancel();
+    this.selectedReport.set(s);
+    this.drawRing(s);
+    this.map.panTo([s.lat, s.lng], { animate: true });
+  }
+
+  closeReport() {
+    this.selectedReport.set(null);
+    this.selRing?.remove();
+    this.selRing = undefined;
+  }
+
+  /** Après chaque mise à jour des données : rafraîchit le signalement ouvert, ou le ferme s'il n'est plus actif. */
+  private syncSelected(list: Signalement[]) {
+    if (this.pendingFocus) {
+      const hit = list.find((r) => r.id === this.pendingFocus!.id);
+      if (hit) {
+        this.pendingFocus = null;
+        this.openReport(hit);
+      }
+      return;
+    }
+    const cur = this.selectedReport();
+    if (!cur) return;
+    const fresh = list.find((r) => r.id === cur.id);
+    if (fresh) this.selectedReport.set(fresh);
+    else {
+      this.closeReport();
+      this.showToast('Ce signalement n’est plus actif.');
+    }
+  }
+
+  /** Anneau bleu autour de l'épingle sélectionnée (comme sur le prototype). */
+  private drawRing(s: Signalement) {
+    this.selRing?.remove();
+    this.selRing = L.marker([s.lat, s.lng], {
+      interactive: false,
+      zIndexOffset: -100,
+      icon: L.divIcon({ className: '', html: '<div class="sel-ring"></div>', iconSize: [76, 76], iconAnchor: [38, 48] }),
+    }).addTo(this.map);
   }
 
   // ---------- Mode administrateur : ajouter / supprimer ----------
@@ -351,6 +421,7 @@ export class CartePage implements OnInit, OnDestroy {
   }
 
   private onMapClick(e: L.LeafletMouseEvent) {
+    if (this.selectedReport()) this.closeReport(); // un toucher sur la carte referme le détail
     if (!this.isAdmin() || this.adminMode() === 'off') return;
     this.placeDraft(e.latlng);
     this.adminMode.set('form');
@@ -467,6 +538,7 @@ export class CartePage implements OnInit, OnDestroy {
 
   // ---------- Écran 3 : destination et heure de départ ----------
   openSearch() {
+    this.closeReport();
     this.view.set('search');
     this.refreshNearby();
     setTimeout(() => this.searchInput?.nativeElement.focus(), 150);
@@ -789,6 +861,7 @@ export class CartePage implements OnInit, OnDestroy {
   // ---------- Position ----------
   private setMe(ll: L.LatLng, fly: boolean) {
     this.meLL = ll;
+    this.meLLSig.set({ lat: ll.lat, lng: ll.lng });
     this.meMarker?.remove();
     this.meMarker = L.marker(ll, {
       interactive: false,

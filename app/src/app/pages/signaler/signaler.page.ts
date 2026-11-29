@@ -1,14 +1,256 @@
-import { Component } from '@angular/core';
-import { IonContent, IonHeader, IonTitle, IonToolbar } from '@ionic/angular';
+import { Component, ElementRef, OnDestroy, ViewChild, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { IonContent } from '@ionic/angular';
+import { Geolocation } from '@capacitor/geolocation';
+import * as L from 'leaflet';
+import { AuthService } from '../../core/auth.service';
+import { haversine } from '../../core/itinerary.service';
+import { ReportType, Signalement } from '../../core/models';
+import {
+  REPORT_TYPES, REPORT_UI, ReportService, placeName, photoErrorText, prepareReportPhoto,
+} from '../../core/report.service';
+import { WALKWISE } from '../../core/walkwise.config';
+import { WwIconComponent } from '../../core/ww-icon.component';
 
+type Step = 'form' | 'done';
+type PosKind = 'gps' | 'manual' | 'fallback';
+interface LL { lat: number; lng: number; }
+interface Done { id: string; code: string; type: ReportType; place: string; at: LL; }
+
+/**
+ * Onglet « Signalement » : écran 6 du prototype (formulaire en 2 clics) puis écran 7 (confirmation).
+ * Envoi : ReportService.create() -> signalements/{id} (+ photos/main) ; voir firestore.rules.
+ */
 @Component({
   selector: 'app-signaler',
-  imports: [IonContent, IonHeader, IonTitle, IonToolbar],
-  template: `
-    <ion-header>
-      <ion-toolbar><ion-title>Signalement</ion-title></ion-toolbar>
-    </ion-header>
-    <ion-content class="ion-padding">Le formulaire de signalement arrive à l'étape 8.</ion-content>
-  `,
+  templateUrl: 'signaler.page.html',
+  styleUrls: ['signaler.page.scss'],
+  imports: [IonContent, WwIconComponent],
 })
-export class SignalerPage {}
+export class SignalerPage implements OnDestroy {
+  private router = inject(Router);
+  private reports = inject(ReportService);
+  readonly auth = inject(AuthService);
+
+  @ViewChild('adjEl') adjEl?: ElementRef<HTMLDivElement>;
+
+  readonly types = REPORT_TYPES;
+  readonly ui = REPORT_UI;
+
+  step = signal<Step>('form');
+  type = signal<ReportType | null>(null);
+
+  // Position
+  pos = signal<LL | null>(null);
+  posKind = signal<PosKind>('gps');
+  place = signal('Recherche de votre position…');
+  locating = signal(false);
+  private placeToken = 0;
+  posTitle = computed(() =>
+    this.posKind() === 'manual' ? 'Position choisie' : this.posKind() === 'fallback' ? 'Position approximative' : 'Position actuelle',
+  );
+  outsideZone = computed(() => {
+    const p = this.pos();
+    if (!p) return false;
+    const z = WALKWISE.pilotZone;
+    return haversine(p, z.center) > z.radiusMeters + 500;
+  });
+
+  // Photo
+  photo = signal<string | null>(null);
+  photoBusy = signal(false);
+  photoError = signal('');
+
+  // Envoi
+  submitting = signal(false);
+  error = signal('');
+  dup = signal<(Signalement & { dist: number }) | null>(null);
+  private dupDismissed = false;
+  done = signal<Done | null>(null);
+
+  // Ajuster la position (carte plein écran)
+  adjusting = signal(false);
+  private adjMap?: L.Map;
+
+  canSubmit = computed(() => !!this.type() && !!this.pos() && !this.submitting() && !this.photoBusy());
+
+  ionViewWillEnter() {
+    if (this.step() === 'form' && this.posKind() !== 'manual') void this.locate();
+  }
+
+  ngOnDestroy() {
+    this.adjMap?.remove();
+  }
+
+  // ---------- Type de problème ----------
+  pickType(t: ReportType) {
+    this.type.set(t);
+    this.error.set('');
+    this.dup.set(null);
+    this.dupDismissed = false;
+  }
+
+  // ---------- Position ----------
+  async locate() {
+    this.locating.set(true);
+    try {
+      const p = await Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 8000 });
+      this.setPos({ lat: p.coords.latitude, lng: p.coords.longitude }, 'gps');
+    } catch {
+      // Pas de GPS ou permission refusée : on part du centre de la zone pilote et on invite à ajuster.
+      this.setPos({ ...WALKWISE.pilotZone.center }, 'fallback');
+    } finally {
+      this.locating.set(false);
+    }
+  }
+
+  private setPos(p: LL, kind: PosKind) {
+    this.pos.set(p);
+    this.posKind.set(kind);
+    this.dup.set(null);
+    this.dupDismissed = false;
+    const token = ++this.placeToken;
+    this.place.set('Recherche de l’adresse…');
+    void placeName(p.lat, p.lng).then((label) => {
+      if (token === this.placeToken) this.place.set(label);
+    });
+  }
+
+  openAdjust() {
+    this.adjusting.set(true);
+    setTimeout(() => this.initAdjustMap(), 50);
+  }
+
+  private initAdjustMap() {
+    const el = this.adjEl?.nativeElement;
+    if (!el) return;
+    const start = this.pos() ?? WALKWISE.pilotZone.center;
+    this.adjMap?.remove();
+    this.adjMap = L.map(el, { zoomControl: false }).setView(L.latLng(start.lat, start.lng), 18);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(this.adjMap);
+    setTimeout(() => this.adjMap?.invalidateSize(), 0);
+  }
+
+  confirmAdjust() {
+    const c = this.adjMap?.getCenter();
+    if (c) this.setPos({ lat: c.lat, lng: c.lng }, 'manual');
+    this.closeAdjust();
+  }
+
+  closeAdjust() {
+    this.adjMap?.remove();
+    this.adjMap = undefined;
+    this.adjusting.set(false);
+  }
+
+  // ---------- Photo ----------
+  async onFile(ev: Event) {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = ''; // permet de rechoisir le même fichier
+    if (!file) return;
+    this.photoBusy.set(true);
+    this.photoError.set('');
+    try {
+      this.photo.set(await prepareReportPhoto(file));
+    } catch (e) {
+      this.photoError.set(photoErrorText(e));
+    } finally {
+      this.photoBusy.set(false);
+    }
+  }
+
+  removePhoto() {
+    this.photo.set(null);
+    this.photoError.set('');
+  }
+
+  // ---------- Envoi ----------
+  async submit() {
+    const type = this.type();
+    const pos = this.pos();
+    if (!type || !pos || this.submitting()) return;
+    this.submitting.set(true);
+    this.error.set('');
+    try {
+      if (!this.dupDismissed) {
+        const d = await this.reports.findDuplicate(type, pos.lat, pos.lng);
+        if (d) {
+          this.dup.set(d);
+          return;
+        }
+      }
+      const res = await this.reports.create({ type, lat: pos.lat, lng: pos.lng, photo: this.photo() });
+      this.done.set({ id: res.id, code: res.code, type, place: this.place(), at: pos });
+      this.step.set('done');
+    } catch (e) {
+      console.error(e);
+      this.error.set(this.reports.errorText(e));
+    } finally {
+      this.submitting.set(false);
+    }
+  }
+
+  /** « Le confirmer » : plutôt qu'un doublon, on ajoute sa confirmation au signalement existant. */
+  async confirmDuplicate() {
+    const d = this.dup();
+    if (!d?.id || this.submitting()) return;
+    this.submitting.set(true);
+    this.error.set('');
+    try {
+      await this.reports.vote(d.id, 'confirm');
+      this.reports.focus.set({ id: d.id, lat: d.lat, lng: d.lng });
+      this.reset();
+      await this.router.navigateByUrl('/tabs/carte');
+    } catch (e) {
+      console.error(e);
+      this.error.set(this.reports.errorText(e));
+    } finally {
+      this.submitting.set(false);
+    }
+  }
+
+  keepAnyway() {
+    this.dupDismissed = true;
+    this.dup.set(null);
+    void this.submit();
+  }
+
+  // ---------- Navigation ----------
+  backToMap() {
+    const d = this.done();
+    if (d) this.reports.focus.set({ id: d.id, lat: d.at.lat, lng: d.at.lng });
+    this.reset();
+    void this.router.navigateByUrl('/tabs/carte');
+  }
+
+  closeForm() {
+    this.reset();
+    void this.router.navigateByUrl('/tabs/carte');
+  }
+
+  another() {
+    this.reset();
+    void this.locate();
+  }
+
+  goLogin() {
+    void this.router.navigateByUrl('/tabs/profil');
+  }
+
+  private reset() {
+    this.step.set('form');
+    this.type.set(null);
+    this.photo.set(null);
+    this.photoError.set('');
+    this.error.set('');
+    this.dup.set(null);
+    this.dupDismissed = false;
+    this.done.set(null);
+    this.posKind.set('gps'); // la prochaine entrée redemande la position actuelle
+  }
+
+  fmtDist(m: number) {
+    return `${Math.max(5, Math.round(m / 5) * 5)} m`;
+  }
+}

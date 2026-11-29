@@ -1,0 +1,75 @@
+@if (toast(); as t) {
+  <div class="toast-top" [class.ok]="t.tone === 'ok'" [class.err]="t.tone === 'err'" role="status">
+    <ww-icon [name]="t.tone === 'dark' ? 'clock' : t.tone === 'ok' ? 'check' : 'warning'" [size]="26" [stroke]="2.6" />
+    <span>{{ t.text }}</span>
+  </div>
+}
+
+<section class="rs" aria-label="Détail du signalement">
+  <div class="grabber"></div>
+
+  <header class="rs-head">
+    <span class="rs-ico" [class]="'tone-' + info().tone"><ww-icon [name]="info().icon" [size]="34" /></span>
+    <span class="rs-title">
+      <h1>{{ info().label }}</h1>
+      <small>{{ placeLine() }}</small>
+    </span>
+    <button type="button" class="x" aria-label="Fermer" (click)="closed.emit()"><ww-icon name="close" [size]="24" /></button>
+  </header>
+
+  <div class="badges">
+    @if (verified()) {
+      <span class="badge ok"><ww-icon name="check" [size]="18" [stroke]="3" /> Vérifié</span>
+    } @else {
+      <span class="badge"><ww-icon name="clock" [size]="18" /> À confirmer</span>
+    }
+    <span class="badge grey"><ww-icon name="clock" [size]="18" /> {{ ageText() }}</span>
+    <span class="badge amber">Encore {{ remainingText() }}</span>
+  </div>
+
+  @if (photo(); as ph) {
+    <img class="shot" [src]="ph" alt="Photo du signalement" />
+  }
+
+  <div class="valid-row"><b>Durée de validité</b><span>Encore {{ remainingText() }} sur {{ ttl }} h</span></div>
+  <div class="bar"><i [style.width.%]="validityPct()"></i></div>
+  <p class="cap">{{ expiryText() }} · renouvelée à chaque confirmation</p>
+
+  <div class="votes">
+    @if (avatars().length) {
+      <span class="avatars">
+        @for (a of avatars(); track $index) {
+          <i [class]="'av ' + a.tone">{{ a.text }}</i>
+        }
+      </span>
+    }
+    <span class="v-txt"><b>{{ countsText() }}</b><small>{{ lastConfirmText() }}</small></span>
+  </div>
+
+  @if (!auth.me()) {
+    <p class="ask">Un compte est requis pour confirmer ou infirmer ce signalement.</p>
+    <button type="button" class="btn primary" (click)="goLogin()">Se connecter</button>
+  } @else if (isMine()) {
+    <p class="ask">C’est votre signalement : la communauté peut le confirmer ou l’infirmer.</p>
+  } @else if (myVote(); as mv) {
+    <p class="ask">Merci pour votre contribution à la communauté</p>
+    <div class="actions">
+      @if (mv === 'confirm') {
+        <span class="btn done-ok"><ww-icon name="check" [size]="24" [stroke]="3" /> Confirmé</span>
+      } @else {
+        <span class="btn done-ko"><ww-icon name="close" [size]="24" [stroke]="3" /> Infirmé</span>
+      }
+      <button type="button" class="btn ghost" [disabled]="busy()" (click)="undo()"><ww-icon name="close" [size]="22" [stroke]="3" /> Annuler</button>
+    </div>
+  } @else {
+    <p class="ask">Ce signalement est-il toujours d’actualité ?</p>
+    <div class="actions">
+      <button type="button" class="btn ok" [disabled]="busy()" (click)="vote('confirm')"><ww-icon name="check" [size]="24" [stroke]="3" /> Confirmer</button>
+      <button type="button" class="btn ko" [disabled]="busy()" (click)="vote('infirm')"><ww-icon name="close" [size]="24" [stroke]="3" /> Infirmer</button>
+    </div>
+  }
+
+  @if (canDelete()) {
+    <button type="button" class="del" [disabled]="busy()" (click)="remove()"><ww-icon name="trash" [size]="20" /> Supprimer ce signalement</button>
+  }
+</section>

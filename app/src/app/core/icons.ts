@@ -2,7 +2,7 @@
 export type IconName =
   | 'drop' | 'warning' | 'sun' | 'waves' | 'barrier' | 'bench' | 'umbrella' | 'tree' | 'navigate'
   | 'search' | 'back' | 'chevron' | 'pin' | 'mail' | 'lock' | 'eye' | 'eyeoff' | 'shield' | 'globe'
-  | 'clock' | 'rain' | 'check' | 'plus' | 'logout';
+  | 'clock' | 'rain' | 'check' | 'plus' | 'logout' | 'close' | 'camera' | 'trash' | 'user';
 
 const P: Record<IconName, string> = {
   drop: '<path d="M12 3s6 6.2 6 10.5A6 6 0 0 1 6 13.5C6 9.2 12 3 12 3z"/>',
@@ -29,6 +29,10 @@ const P: Record<IconName, string> = {
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   logout: '<path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M16 8l4 4-4 4M20 12H9"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  camera: '<path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
 };
 
 export function svg(name: IconName, size = 20, strokeWidth = 2): string {

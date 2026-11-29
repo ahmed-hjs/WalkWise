@@ -39,7 +39,7 @@
       </div>
     </div>
 
-    @if (adminMode() !== 'form') {
+    @if (adminMode() !== 'form' && !selectedReport()) {
       @if (hasExamples()) {
         <div class="demo-pill">Données fictives de démonstration</div>
       }
@@ -290,6 +290,11 @@
 
   @if (toast()) {
     <div class="toast">{{ toast() }}</div>
+  }
+
+  <!-- ============ Écran 8 : détail et confiance d'un signalement ============ -->
+  @if (view() === 'map' && selectedReport(); as r) {
+    <ww-report-sheet [report]="r" [distance]="selectedDistance()" (closed)="closeReport()" />
   }
 
   <!-- ============ Mode administrateur : formulaire d'ajout ============ -->
