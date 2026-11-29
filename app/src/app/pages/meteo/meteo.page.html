@@ -1,0 +1,80 @@
+<ion-content>
+  <div class="page">
+    <h1>Météo & infos</h1>
+    <p class="sub">Zone pilote · Ariana</p>
+
+    @if (now().live) {
+      <section class="hero" [class.rain]="rainy()">
+        <div class="hero-main">
+          <div class="temp">{{ now().temp }} °C</div>
+          <div class="feel">Ressenti {{ now().feels }} °C · {{ sky(now()) }}</div>
+        </div>
+        <span class="hero-icon"><ww-icon [name]="rainy() ? 'rain' : 'sun'" [size]="84" [stroke]="1.4" /></span>
+        <div class="pills">
+          <span class="pill uv">UV {{ now().uv }} · {{ uv(now()) }}</span>
+          <span class="pill rain">Pluie {{ now().rain }} %</span>
+          <span class="pill">Vent {{ now().wind }} km/h</span>
+        </div>
+      </section>
+
+      @if (slots().length) {
+        <div class="slots">
+          @for (s of slots(); track s.label) {
+            <div class="slot">
+              <small>{{ s.label }}</small>
+              <span class="si" [class.rain]="s.w.rain >= 50"><ww-icon [name]="slotIcon(s.w)" [size]="26" /></span>
+              <b>{{ s.w.temp }}°</b>
+            </div>
+          }
+        </div>
+      }
+
+      @if (alert(); as a) {
+        <section class="alert">
+          <span class="ai"><ww-icon name="rain" [size]="28" /></span>
+          <span class="at">
+            <b>Pluie prévue {{ a.tomorrow ? 'demain' : 'aujourd’hui' }} · {{ a.hour }} h</b>
+            <small>Évitez les zones basses et les rues signalées inondées.</small>
+          </span>
+        </section>
+      } @else {
+        <section class="alert ok">
+          <span class="ai"><ww-icon name="sun" [size]="28" /></span>
+          <span class="at">
+            <b>Pas de pluie prévue</b>
+            <small>Aucune pluie probable dans les 48 prochaines heures.</small>
+          </span>
+        </section>
+      }
+    } @else {
+      <section class="hero off">
+        <b>Météo indisponible</b>
+        <small>Vérifie ta connexion internet, puis reviens sur cet onglet.</small>
+      </section>
+    }
+
+    <h2>Points d'eau et de repos</h2>
+    @if (nearby().length) {
+      <div class="list">
+        @for (n of nearby(); track n.p.id ?? n.p.nom) {
+          <button type="button" class="row" (click)="goMap()">
+            <span class="ico" [class.blue]="n.p.type === 'eau'" [class.amber]="n.p.type !== 'eau'">
+              <ww-icon [name]="n.icon" [size]="24" />
+            </span>
+            <span class="txt">
+              <b>{{ n.p.nom }}</b>
+              <small>À {{ fmtDist(n.dist) }} · {{ verified(n.p) }}</small>
+            </span>
+            <ww-icon name="chevron" [size]="20" />
+          </button>
+        }
+      </div>
+    } @else {
+      <p class="empty">Aucun point d'eau ou de repos enregistré pour le moment.</p>
+    }
+
+    @if (hasExamples()) {
+      <p class="demo">Données fictives de démonstration</p>
+    }
+  </div>
+</ion-content>
