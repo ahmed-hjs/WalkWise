@@ -1,0 +1,142 @@
+/* Palette et composants WalkWise, alignés sur le prototype Figma (semaine 3). */
+:root {
+  --ion-font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --ion-background-color: #F8F9FA;
+  --ion-text-color: #1F2937;
+
+  --ion-color-primary: #3B82F6;
+  --ion-color-primary-rgb: 59, 130, 246;
+  --ion-color-primary-contrast: #ffffff;
+  --ion-color-primary-contrast-rgb: 255, 255, 255;
+  --ion-color-primary-shade: #3472d8;
+  --ion-color-primary-tint: #4f8ef7;
+
+  --ww-ink: #1F2937;
+  --ww-muted: #6B7280;
+  --ww-line: #E5E7EB;
+  --ww-sun: #F59E0B;
+  --ww-sun-soft: #FEF3C7;
+  --ww-sun-ink: #92400E;
+  --ww-water: #3B82F6;
+  --ww-water-soft: #DBEAFE;
+  --ww-water-ink: #1E3A8A;
+  --ww-shade: #16A34A;
+  --ww-shade-soft: #DCFCE7;
+  --ww-shade-ink: #166534;
+  --ww-danger: #EF4444;
+  --ww-danger-soft: #FEE2E2;
+  --ww-danger-ink: #991B1B;
+}
+
+body { font-family: var(--ion-font-family); }
+
+/* ---------- Barre d'onglets (identique sur tous les écrans) ---------- */
+ion-tab-bar {
+  --background: #fff;
+  --border: 1px solid var(--ww-line);
+  height: 64px;
+  padding-top: 4px;
+}
+ion-tab-button {
+  --color: var(--ww-muted);
+  --color-selected: var(--ww-ink);
+  font-size: 12px;
+  ion-icon { font-size: 26px; }
+  &.tab-selected {
+    font-weight: 700;
+    ion-icon { color: var(--ww-sun); }
+  }
+}
+
+/* ---------- Marqueurs de carte (pastille + tige + point) ---------- */
+.wpin {
+  position: relative;
+  width: 40px;
+  height: 54px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+}
+.wpin-head {
+  width: 40px;
+  height: 40px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: #6B7280;
+}
+.wpin-stem { width: 4px; height: 8px; background: #6B7280; }
+.wpin-dot { width: 9px; height: 9px; border-radius: 50%; background: #6B7280; }
+.wpin.blue { .wpin-head { background: var(--ww-water); } .wpin-stem, .wpin-dot { background: var(--ww-water); } }
+.wpin.amber { .wpin-head { background: var(--ww-sun); color: var(--ww-ink); } .wpin-stem, .wpin-dot { background: var(--ww-sun); } }
+.wpin.red { .wpin-head { background: var(--ww-danger); } .wpin-stem, .wpin-dot { background: var(--ww-danger); } }
+.wpin.dark { .wpin-head { background: var(--ww-ink); } .wpin-stem, .wpin-dot { background: var(--ww-ink); } }
+
+.me-dot {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: rgba(59, 130, 246, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  &::after {
+    content: '';
+    width: 20px;
+    height: 20px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    background: var(--ww-water);
+    border: 3px solid #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  }
+}
+.origin-dot {
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--ww-water);
+  border: 3px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+/* Étiquettes sur les tracés ("13 min · ombre") */
+.rlabel {
+  display: inline-block;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  padding: 4px 10px;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ww-ink);
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  &.good { color: var(--ww-shade-ink); }
+  &.bad { color: var(--ww-danger-ink); }
+}
+
+/* Teinte de la carte selon le mode simulé */
+.map.mode-pluie .leaflet-tile-pane { filter: hue-rotate(185deg) saturate(1.6) brightness(0.93); }
+.map.mode-canicule .leaflet-tile-pane { filter: sepia(0.35) saturate(1.1) brightness(0.98); }
+
+/* Popups Leaflet */
+.leaflet-popup-content-wrapper { border-radius: 14px; }
+.ww-popup b { display: block; margin-bottom: 2px; color: var(--ww-ink); }
+.ww-popup span { display: block; font-size: 12px; color: #4B5563; }
+.ww-popup .ww-del {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: #DC2626;
+  color: #fff;
+  font-size: 12px;
+  cursor: pointer;
+}

@@ -1,0 +1,119 @@
+rules_version = '2';
+
+// Règles de sécurité WalkWise (MVP).
+// Tout ce qui n'est pas explicitement autorisé ci-dessous est refusé.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Administrateur =
+    //   - un document admins/{uid} (créé à la main via la console / l'UI émulateur), OU
+    //   - un compte dont l'email est dans la liste ci-dessous ET vérifié.
+    // L'email DOIT être vérifié : sinon n'importe qui pourrait créer un compte avec cette adresse.
+    function isAdmin() {
+      return isSignedIn()
+        && (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+          || (request.auth.token.email_verified == true
+              && request.auth.token.email in ['ahmed.hajsaid@supcom.tn'])
+        );
+    }
+
+    function validPoint(d) {
+      return d.keys().hasAll(['nom', 'type', 'lat', 'lng'])
+        && d.keys().hasOnly(['nom', 'type', 'lat', 'lng', 'verifieLe', 'exemple'])
+        && d.nom is string && d.nom.size() > 0 && d.nom.size() <= 80
+        && d.type in ['eau', 'banc', 'abri']
+        && d.lat is number && d.lat >= -90 && d.lat <= 90
+        && d.lng is number && d.lng >= -180 && d.lng <= 180
+        && (!('verifieLe' in d) || d.verifieLe is timestamp)
+        && (!('exemple' in d) || d.exemple is bool);
+    }
+
+    function validZone(d) {
+      return d.keys().hasAll(['nom', 'lat', 'lng', 'rayon', 'score'])
+        && d.keys().hasOnly(['nom', 'lat', 'lng', 'rayon', 'score', 'source', 'exemple', 'updatedAt'])
+        && d.nom is string && d.nom.size() > 0 && d.nom.size() <= 80
+        && d.lat is number && d.lat >= -90 && d.lat <= 90
+        && d.lng is number && d.lng >= -180 && d.lng <= 180
+        && d.rayon is number && d.rayon > 0 && d.rayon <= 500
+        && d.score is number && d.score >= 0 && d.score <= 100
+        && (!('source' in d) || d.source is string)
+        && (!('exemple' in d) || d.exemple is bool)
+        && (!('updatedAt' in d) || d.updatedAt is timestamp);
+    }
+
+    // ---------- Administrateurs (lecture de son propre statut uniquement) ----------
+    match /admins/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
+    // ---------- Profils utilisateurs ----------
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['displayName', 'photoURL', 'createdAt'])
+        && (!('displayName' in request.resource.data)
+            || (request.resource.data.displayName is string
+                && request.resource.data.displayName.size() <= 60));
+      allow delete: if isOwner(uid);
+    }
+
+    // ---------- Points d'eau et de repos (lecture publique, écriture admin) ----------
+    match /points_eau_repos/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && validPoint(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Scores d'ombre (lecture publique, écriture admin) ----------
+    match /zones_ombre/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && validZone(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Signalements ----------
+    match /signalements/{id} {
+
+      function validReport(d) {
+        return d.keys().hasAll(['type', 'lat', 'lng', 'authorId', 'createdAt', 'expiresAt'])
+          && d.keys().hasOnly(['type', 'lat', 'lng', 'authorId', 'createdAt', 'expiresAt', 'note', 'photoUrl'])
+          && d.type in ['ombre', 'boue', 'inondation', 'trottoir']
+          && d.lat is number && d.lat >= -90 && d.lat <= 90
+          && d.lng is number && d.lng >= -180 && d.lng <= 180
+          && d.authorId == request.auth.uid
+          && d.createdAt == request.time
+          && d.expiresAt is timestamp
+          && d.expiresAt > request.time
+          && d.expiresAt <= request.time + duration.value(7, 'd')
+          && (!('note' in d) || (d.note is string && d.note.size() <= 280))
+          && (!('photoUrl' in d) || d.photoUrl is string);
+      }
+
+      allow read: if true;
+      allow create: if isSignedIn() && validReport(request.resource.data);
+      // Modération : l'admin peut modifier ou supprimer ; l'auteur peut supprimer le sien.
+      allow update: if isAdmin();
+      allow delete: if isAdmin() || (isSignedIn() && resource.data.authorId == request.auth.uid);
+
+      // Confirmer / infirmer : un vote par utilisateur (id du document = uid)
+      match /votes/{uid} {
+        allow read: if true;
+        allow create, update: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['value', 'updatedAt'])
+          && request.resource.data.value in ['confirm', 'infirm']
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if isOwner(uid) || isAdmin();
+      }
+    }
+  }
+}

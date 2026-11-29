@@ -1,0 +1,343 @@
+<ion-content [fullscreen]="true" [scrollY]="false">
+  <div #mapEl class="map"></div>
+
+  <!-- ============ Écran 2 : carte principale ============ -->
+  @if (view() === 'map') {
+    <div class="overlay">
+      <div class="search-pill" role="button" tabindex="0" (click)="openSearch()" (keyup.enter)="openSearch()">
+        <ww-icon name="search" [size]="24" />
+        <span class="search-text">Où allez-vous ?</span>
+        <button type="button" class="locate" aria-label="Ma position" (click)="$event.stopPropagation(); locate()">
+          <ww-icon name="navigate" [size]="22" />
+        </button>
+      </div>
+
+      @if (locError()) {
+        <div class="hint">{{ locError() }}</div>
+      }
+
+      @if (adminMode() === 'pick') {
+        <div class="banner">
+          <span>Touchez la carte pour placer le point</span>
+          <ion-button size="small" fill="clear" color="light" (click)="cancel()">Annuler</ion-button>
+        </div>
+      }
+
+      <div class="chips">
+        <button type="button" class="chip eau" [class.on]="show().eau" (click)="toggle('eau')">
+          <ww-icon name="drop" [size]="20" /> Points d'eau
+        </button>
+        <button type="button" class="chip sig" [class.on]="show().signalements" (click)="toggle('signalements')">
+          <ww-icon name="warning" [size]="20" /> Signalements
+        </button>
+        <button type="button" class="chip ombre" [class.on]="show().ombre" (click)="toggle('ombre')">
+          <ww-icon name="sun" [size]="20" /> Ombre
+        </button>
+        @if (isAdmin()) {
+          <button type="button" class="chip admin" (click)="startAdd()">🛠 Ajouter</button>
+        }
+      </div>
+    </div>
+
+    @if (adminMode() !== 'form') {
+      @if (hasExamples()) {
+        <div class="demo-pill">Données fictives de démonstration</div>
+      }
+      <button type="button" class="weather-card" (click)="goMeteo()">
+        <span class="wc-icon"><ww-icon name="sun" [size]="28" /></span>
+        <span class="wc-text">
+          <small>Maintenant · Ariana</small>
+          <b>{{ mapWeatherText() }}</b>
+        </span>
+        <ww-icon name="chevron" [size]="22" />
+      </button>
+      <button type="button" class="fab" aria-label="Signaler un problème" (click)="goReport()">
+        <ww-icon name="plus" [size]="34" [stroke]="2.4" />
+      </button>
+    }
+  }
+
+  <!-- ============ Écran 3 : destination et heure de départ ============ -->
+  @if (view() === 'search') {
+    <div class="panel">
+      <div class="panel-top">
+        <button type="button" class="round-btn" aria-label="Retour" (click)="closeSearch()">
+          <ww-icon name="back" [size]="22" />
+        </button>
+        <label class="search-field">
+          <ww-icon name="search" [size]="22" />
+          <input
+            #searchInput
+            type="search"
+            placeholder="Où allez-vous ?"
+            autocomplete="off"
+            [value]="query()"
+            (input)="onQuery($any($event.target).value)"
+            (keyup.enter)="search()"
+          />
+        </label>
+      </div>
+
+      <h2>Heure de départ</h2>
+      <div class="hours">
+        <button type="button" class="hchip" [class.on]="hourChoice() === 'now'" (click)="chooseHour('now')">Maintenant</button>
+        <button type="button" class="hchip" [class.on]="hourChoice() === '13'" (click)="chooseHour('13')">13 h</button>
+        <button type="button" class="hchip" [class.on]="hourChoice() === '15'" (click)="chooseHour('15')">15 h</button>
+        <button type="button" class="hchip" [class.on]="hourChoice() === 'other'" (click)="chooseHour('other')">
+          <ww-icon name="clock" [size]="18" /> Autre heure
+        </button>
+      </div>
+      @if (hourChoice() === 'other') {
+        <label class="other-hour">
+          Départ à
+          <select (change)="onOtherHour($event)" [value]="hour()">
+            @for (h of otherHours; track h) {
+              <option [value]="h" [selected]="h === hour()">{{ h }} h</option>
+            }
+          </select>
+        </label>
+      }
+
+      @if (query().trim().length >= 3) {
+        @if (searching()) {
+          <p class="empty">Recherche…</p>
+        } @else if (results().length) {
+          <h2>Résultats</h2>
+          <div class="list">
+            @for (r of results(); track r.id) {
+              <button type="button" class="row" (click)="startRoute(r)">
+                <span class="ico grey"><ww-icon name="pin" [size]="22" /></span>
+                <span class="txt"><b>{{ shortName(r.name) }}</b><small>{{ subName(r.name) }}</small></span>
+                <ww-icon name="chevron" [size]="20" />
+              </button>
+            }
+          </div>
+        } @else if (searched()) {
+          <p class="empty">Aucun résultat dans la zone pilote.</p>
+        }
+      } @else {
+        @if (recents().length) {
+          <h2>Récents</h2>
+          <div class="list">
+            @for (r of recents(); track r.name) {
+              <button type="button" class="row" (click)="startRoute(r)">
+                <span class="ico grey"><ww-icon name="clock" [size]="22" /></span>
+                <span class="txt"><b>{{ r.name }}</b></span>
+                <ww-icon name="chevron" [size]="20" />
+              </button>
+            }
+          </div>
+        }
+        @if (nearby().length) {
+          <h2>Points d’eau et de repos à proximité</h2>
+          <div class="list">
+            @for (p of nearby(); track p.name) {
+              <button type="button" class="row" (click)="startRoute({ name: p.name, lat: p.lat, lng: p.lng })">
+                <span class="ico" [class.blue]="p.tone === 'blue'" [class.amber]="p.tone !== 'blue'">
+                  <ww-icon [name]="p.icon" [size]="22" />
+                </span>
+                <span class="txt"><b>{{ p.name }}</b><small>À {{ fmtDist(p.dist) }}</small></span>
+                <ww-icon name="chevron" [size]="20" />
+              </button>
+            }
+          </div>
+        }
+        @if (hasExamples()) {
+          <p class="demo-note">Données fictives de démonstration</p>
+        }
+      }
+    </div>
+  }
+
+  <!-- ============ Écran 4 : comparateur d'itinéraires ============ -->
+  @if (view() === 'routes') {
+    <div class="overlay">
+      <div class="trip-card">
+        <button type="button" class="round-btn" aria-label="Retour" (click)="backFromRoutes()">
+          <ww-icon name="back" [size]="22" />
+        </button>
+        <div class="trip-lines">
+          <div class="from"><i class="dot-blue"></i>{{ originName() }}</div>
+          <div class="to"><ww-icon name="pin" [size]="20" />{{ dest()?.name }}</div>
+        </div>
+      </div>
+
+      <div class="sim-tag"><i></i>Simulation météo (démo)</div>
+      <div class="seg">
+        <button type="button" [class.on]="mode() === 'normal'" (click)="setMode('normal')">Normal</button>
+        <button type="button" class="rain" [class.on]="mode() === 'pluie'" (click)="setMode('pluie')">Pluie</button>
+        <button type="button" class="heat" [class.on]="mode() === 'canicule'" (click)="setMode('canicule')">Canicule</button>
+      </div>
+      <div class="legend">
+        <i [class.blue]="isRain()"></i>
+        @if (isRain()) { Zones basses inondées } @else { Ombre projetée · {{ hour() }} h }
+      </div>
+    </div>
+
+    <div class="sheet-routes" [class.rain]="isRain()" [class.heat]="mode() === 'canicule'">
+      <div class="grabber"></div>
+      <div class="sheet-head">
+        <h1>Itinéraires</h1>
+        <span class="wx-chip" [class.rain]="isRain()">{{ wxChip() }}</span>
+      </div>
+
+      @if (isRain()) {
+        <div class="banner-rain">
+          <span class="bi"><ww-icon name="waves" [size]="22" /></span>
+          <span class="bt">
+            <b>Pluie forte · {{ wx().temp }} °C</b>
+            <small>
+              @if (floodCount() > 0) { {{ floodCount() }} zone(s) inondée(s) signalée(s) } @else { Aucune zone inondée signalée }
+            </small>
+          </span>
+        </div>
+      } @else {
+        @if (mode() === 'canicule') {
+          <div class="banner-heat">
+            <span class="bi"><ww-icon name="sun" [size]="22" /></span>
+            <span class="bt"><b>Alerte canicule · {{ wx().temp }} °C</b><small>Évitez le plein soleil · hydratez-vous</small></span>
+          </div>
+        }
+        <div class="hour-row">
+          <b>Heure de départ</b>
+          @if (headScore()) {
+            <span class="shade-chip"><ww-icon name="tree" [size]="18" /> Ombre {{ headScore() }}/10</span>
+          }
+        </div>
+        <ion-range
+          class="hour-range"
+          [min]="rangeMin()"
+          [max]="rangeMax()"
+          [step]="1"
+          [snaps]="true"
+          [ticks]="true"
+          [value]="hour()"
+          (ionInput)="onHour($event)"
+        ></ion-range>
+        <div class="hour-labels"><span>{{ rangeMin() }} h</span><span>{{ rangeMid() }} h</span><span>{{ rangeMax() }} h</span></div>
+      }
+
+      @if (loadingRoute()) {
+        <p class="state">Calcul des itinéraires…</p>
+      } @else if (plan(); as p) {
+        <button type="button" class="route" [class.sel]="selected() === 'short'" [class.bad]="isRain() && p.short.flooded > 0" (click)="pick('short')">
+          <span class="r-left">
+            <b>Le plus court</b>
+            <small>{{ km(p.short.distance) }} km</small>
+            @if (!isRain() && p.recommended === 'short' && !p.same) {
+              <span class="tags"><em class="tag dark">Recommandé · −{{ minutes(p.best.duration) - minutes(p.short.duration) }} min</em><em class="tag score">Score {{ fmtScore(p.short.score) }}/10</em></span>
+            }
+          </span>
+          <span class="r-right">
+            <b class="mins">{{ minutes(p.short.duration) }} min</b>
+            @if (isRain()) {
+              @if (p.short.flooded > 0) { <span class="warn">⚠ {{ p.short.flooded }} zone(s) inondée(s)</span> } @else { <span class="ok">0 zone inondée</span> }
+            } @else {
+              <span [class.ok]="p.short.shade >= 0.5" [class.low]="p.short.shade < 0.5">{{ shadePct(p.short) }} % d’ombre</span>
+            }
+          </span>
+          @if (!isRain()) {
+            <span class="bar"><i [style.width.%]="shadePct(p.short)"></i></span>
+          } @else {
+            <span class="bar"><i class="rainbar" [class.red]="p.short.flooded > 0" [style.width.%]="p.short.flooded > 0 ? 55 : 100"></i></span>
+          }
+        </button>
+
+        @if (!p.same) {
+          <button type="button" class="route" [class.sel]="selected() === 'best'" (click)="pick('best')">
+            <span class="r-left">
+              <b>{{ isRain() ? 'Le plus sûr' : 'Le plus confortable' }}</b>
+              <small>{{ km(p.best.distance) }} km</small>
+              <span class="tags">
+                @if (isRain()) {
+                  @if (p.short.flooded > p.best.flooded) {
+                    <em class="tag water">Évite {{ p.short.flooded - p.best.flooded }} zone(s)</em>
+                  }
+                  @if (p.best.flooded === 0) { <em class="tag dark">Au sec</em> }
+                } @else {
+                  @if (minutes(p.best.duration) > minutes(p.short.duration)) {
+                    <em class="tag sun">+{{ minutes(p.best.duration) - minutes(p.short.duration) }} min à l’ombre</em>
+                  }
+                  <em class="tag score">Score {{ fmtScore(p.best.score) }}/10</em>
+                  @if (mode() === 'canicule' && p.best.water > 0) { <em class="tag dark">{{ p.best.water }} point(s) d’eau</em> }
+                }
+              </span>
+            </span>
+            <span class="r-right">
+              <b class="mins">{{ minutes(p.best.duration) }} min</b>
+              @if (isRain()) {
+                <span [class.ok]="p.best.flooded === 0" class="warn-soft">{{ p.best.flooded }} zone(s) inondée(s)</span>
+              } @else {
+                <span [class.ok]="p.best.shade >= 0.5" [class.low]="p.best.shade < 0.5">{{ shadePct(p.best) }} % d’ombre</span>
+              }
+            </span>
+            <span class="bar"><i [class.rainbar]="isRain()" [style.width.%]="isRain() ? 100 : shadePct(p.best)"></i></span>
+          </button>
+        } @else {
+          <p class="state">Un seul tracé trouvé : c’est aussi le plus rapide.</p>
+        }
+
+        @if (estimated()) {
+          <p class="demo-note">{{ routeNote() || 'Tracés estimés (pas de clé OpenRouteService) : données de démonstration' }}</p>
+        }
+      }
+
+      <button type="button" class="cta" [class.blue]="isRain()" [disabled]="!plan()" (click)="startNavigation()">
+        <ww-icon name="navigate" [size]="24" /> Démarrer la navigation
+      </button>
+    </div>
+  }
+
+  @if (toast()) {
+    <div class="toast">{{ toast() }}</div>
+  }
+
+  <!-- ============ Mode administrateur : formulaire d'ajout ============ -->
+  @if (adminMode() === 'form') {
+    <div class="sheet">
+      <div class="sheet-title">Nouveau lieu</div>
+
+      <div class="kinds">
+        @for (k of kinds; track k.id) {
+          <ion-chip
+            [color]="draft().kind === k.id ? 'primary' : 'medium'"
+            [outline]="draft().kind !== k.id"
+            (click)="setKind(k.id)"
+          >
+            <ion-label>{{ k.emoji }} {{ k.label }}</ion-label>
+          </ion-chip>
+        }
+      </div>
+
+      <ion-input
+        label="Nom"
+        labelPlacement="floating"
+        fill="outline"
+        maxlength="80"
+        [value]="draft().nom"
+        (ionInput)="setNom($event)"
+      ></ion-input>
+
+      @if (draft().kind === 'ombre') {
+        <div class="row">
+          <span>Rayon : {{ draft().rayon }} m</span>
+          <ion-range [min]="20" [max]="300" [step]="10" [value]="draft().rayon" (ionInput)="setRayon($event)"></ion-range>
+        </div>
+        <div class="row">
+          <span>Score d’ombre : {{ draft().score }}/100 (0 = plein soleil)</span>
+          <ion-range [min]="0" [max]="100" [step]="5" [value]="draft().score" (ionInput)="setScore($event)"></ion-range>
+        </div>
+      }
+
+      <p class="coords">📍 {{ coords() }} · glisse le repère pour ajuster</p>
+      @if (adminError()) {
+        <p class="err">{{ adminError() }}</p>
+      }
+
+      <div class="buttons">
+        <ion-button fill="outline" (click)="cancel()">Annuler</ion-button>
+        <ion-button (click)="save()" [disabled]="saving()">Enregistrer</ion-button>
+      </div>
+    </div>
+  }
+</ion-content>

@@ -1,0 +1,6 @@
+[
+  { "id": "exemple-zone-1", "nom": "EXEMPLE · Allée arborée",       "lat": 36.8912, "lng": 10.1828, "rayon": 90,  "score": 85, "source": "manuel", "exemple": true },
+  { "id": "exemple-zone-2", "nom": "EXEMPLE · Rue partiellement ombragée", "lat": 36.8905, "lng": 10.1840, "rayon": 100, "score": 55, "source": "manuel", "exemple": true },
+  { "id": "exemple-zone-3", "nom": "EXEMPLE · Grand parking au soleil",   "lat": 36.8898, "lng": 10.1825, "rayon": 110, "score": 15, "source": "manuel", "exemple": true },
+  { "id": "exemple-zone-4", "nom": "EXEMPLE · Avenue large sans arbres",  "lat": 36.8918, "lng": 10.1846, "rayon": 80,  "score": 25, "source": "manuel", "exemple": true }
+]

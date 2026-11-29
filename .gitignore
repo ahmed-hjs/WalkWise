@@ -1,0 +1,10 @@
+app/node_modules/
+app/www/
+app/.angular/
+app/android/app/build/
+app/android/.gradle/
+emulator-data/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+.env

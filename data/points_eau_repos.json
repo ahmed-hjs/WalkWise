@@ -1,0 +1,8 @@
+[
+  { "id": "exemple-eau-1",  "nom": "EXEMPLE · Fontaine à eau (à remplacer)", "type": "eau",  "lat": 36.8915, "lng": 10.1822, "exemple": true },
+  { "id": "exemple-eau-2",  "nom": "EXEMPLE · Point d'eau (à remplacer)",   "type": "eau",  "lat": 36.8899, "lng": 10.1845, "exemple": true },
+  { "id": "exemple-banc-1", "nom": "EXEMPLE · Banc (à remplacer)",          "type": "banc", "lat": 36.8912, "lng": 10.1840, "exemple": true },
+  { "id": "exemple-banc-2", "nom": "EXEMPLE · Banc à l'ombre (à remplacer)", "type": "banc", "lat": 36.8903, "lng": 10.1820, "exemple": true },
+  { "id": "exemple-abri-1", "nom": "EXEMPLE · Abri (à remplacer)",          "type": "abri", "lat": 36.8920, "lng": 10.1835, "exemple": true },
+  { "id": "exemple-abri-2", "nom": "EXEMPLE · Abribus (à remplacer)",       "type": "abri", "lat": 36.8895, "lng": 10.1830, "exemple": true }
+]

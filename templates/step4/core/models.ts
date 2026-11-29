@@ -1,0 +1,57 @@
+import { Timestamp } from '@angular/fire/firestore';
+
+// Collections Firestore (doivent correspondre à firestore.rules)
+export const COLLECTIONS = {
+  signalements: 'signalements',        // + sous-collection votes/{uid}
+  pointsEauRepos: 'points_eau_repos',
+  zonesOmbre: 'zones_ombre',
+  users: 'users',
+  admins: 'admins',
+} as const;
+
+export type ReportType = 'ombre' | 'boue' | 'inondation' | 'trottoir';
+export type PointType = 'eau' | 'banc' | 'abri';
+
+export interface Signalement {
+  id?: string;
+  type: ReportType;
+  lat: number;
+  lng: number;
+  authorId: string;
+  createdAt: Timestamp;   // = serverTimestamp() à la création
+  expiresAt: Timestamp;   // max 7 jours après createdAt
+  note?: string;          // 280 caractères max
+  photoUrl?: string;
+}
+
+export interface Vote {
+  value: 'confirm' | 'infirm';
+  updatedAt: Timestamp;   // = serverTimestamp()
+}
+
+/** Point d'eau ou de repos (banc, abri) : saisi à la main pour la zone pilote. */
+export interface PointEauRepos {
+  id?: string;
+  nom: string;
+  type: PointType;
+  lat: number;
+  lng: number;
+  verifieLe?: Timestamp;  // date de la dernière vérification terrain
+  exemple?: boolean;      // true = donnée factice à remplacer
+}
+
+/**
+ * Zone d'ombre estimée (MVP) : un disque avec un score 0-100
+ * (0 = plein soleil, 100 = très ombragé). Sert plus tard au calcul du score d'un itinéraire.
+ */
+export interface ZoneOmbre {
+  id?: string;
+  nom: string;
+  lat: number;
+  lng: number;
+  rayon: number;          // mètres
+  score: number;          // 0-100
+  source?: string;        // ex. 'manuel'
+  exemple?: boolean;
+  updatedAt?: Timestamp;
+}

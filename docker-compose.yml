@@ -1,0 +1,37 @@
+version: "3.8"
+
+services:
+  # Serveur de développement Ionic (http://localhost:8100)
+  dev:
+    build: .
+    working_dir: /workspace/app
+    volumes:
+      - .:/workspace
+    ports:
+      - "8100:8100"
+    environment:
+      - CHOKIDAR_USEPOLLING=true
+    command: ["ionic", "serve", "--host=0.0.0.0", "--port=8100", "--no-open", "--no-interactive", "--", "--poll=2000"]
+    tty: true
+    stdin_open: true
+
+  # Émulateurs Firebase : Auth + Firestore (UI sur http://localhost:4000)
+  firebase:
+    build: .
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+      - firebase-cache:/root/.cache/firebase
+    ports:
+      - "4000:4000"   # Emulator UI
+      - "4400:4400"   # Emulator hub
+      - "4500:4500"   # Logging
+      - "8080:8080"   # Firestore
+      - "9099:9099"   # Auth
+    command: ["firebase", "emulators:start", "--project", "demo-walkwise", "--import=./emulator-data", "--export-on-exit=./emulator-data"]
+    tty: true
+    stdin_open: true
+
+
+volumes:
+  firebase-cache:

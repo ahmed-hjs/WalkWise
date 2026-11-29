@@ -1,0 +1,55 @@
+<ion-content [fullscreen]="true" [scrollY]="false">
+  <div #mapEl class="map"></div>
+
+  <div class="overlay">
+    <ion-searchbar
+      class="ww-search"
+      placeholder="Rechercher une destination"
+      [debounce]="0"
+      (ionInput)="onInput($event)"
+      (keyup.enter)="search()"
+    ></ion-searchbar>
+
+    @if (searching()) {
+      <div class="hint">Recherche…</div>
+    }
+    @if (results().length) {
+      <ion-list class="results" lines="full">
+        @for (r of results(); track r.id) {
+          <ion-item button (click)="goTo(r)">
+            <ion-label class="ion-text-wrap">{{ r.name }}</ion-label>
+          </ion-item>
+        }
+      </ion-list>
+    } @else if (searched() && !searching()) {
+      <div class="hint">Aucun résultat dans la zone pilote.</div>
+    }
+    @if (locError()) {
+      <div class="hint">{{ locError() }}</div>
+    }
+
+    <div class="chips">
+      <ion-chip [color]="show().eau ? 'primary' : 'medium'" [outline]="!show().eau" (click)="toggle('eau')">
+        <ion-label>💧 Eau et repos</ion-label>
+      </ion-chip>
+      <ion-chip [color]="show().signalements ? 'primary' : 'medium'" [outline]="!show().signalements" (click)="toggle('signalements')">
+        <ion-label>⚠️ Signalements</ion-label>
+      </ion-chip>
+      <ion-chip [color]="show().ombre ? 'primary' : 'medium'" [outline]="!show().ombre" (click)="toggle('ombre')">
+        <ion-label>🌳 Ombre</ion-label>
+      </ion-chip>
+    </div>
+  </div>
+
+  <ion-fab slot="fixed" vertical="bottom" horizontal="end" class="fab-locate">
+    <ion-fab-button size="small" color="light" (click)="locate()" aria-label="Ma position">
+      <ion-icon name="locate"></ion-icon>
+    </ion-fab-button>
+  </ion-fab>
+
+  <ion-fab slot="fixed" vertical="bottom" horizontal="end">
+    <ion-fab-button class="fab-report" (click)="goReport()" aria-label="Signaler un problème">
+      <ion-icon name="add"></ion-icon>
+    </ion-fab-button>
+  </ion-fab>
+</ion-content>

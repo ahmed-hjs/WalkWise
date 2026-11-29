@@ -1,0 +1,42 @@
+/* Palette WalkWise */
+:root {
+  --ion-background-color: #F8F9FA;
+  --ion-text-color: #1F2937;
+
+  --ion-color-primary: #3B82F6;
+  --ion-color-primary-rgb: 59, 130, 246;
+  --ion-color-primary-contrast: #ffffff;
+  --ion-color-primary-contrast-rgb: 255, 255, 255;
+  --ion-color-primary-shade: #3472d8;
+  --ion-color-primary-tint: #4f8ef7;
+
+  --ww-sun: #F59E0B;
+  --ww-water: #3B82F6;
+  --ww-shade: #10B981;
+}
+
+/* Marqueurs Leaflet (divIcon : pas de style encapsulé Angular, donc global) */
+.pin {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  background: #fff;
+  border: 2px solid #9CA3AF;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+.pin.eau { border-color: var(--ww-water); }
+.pin.repos { border-color: var(--ww-shade); }
+.pin.sig { border-color: var(--ww-sun); }
+.pin.dest { border-color: #EF4444; }
+.pin.me {
+  width: 18px;
+  height: 18px;
+  background: var(--ww-water);
+  border: 3px solid #fff;
+}
+.ww-popup b { display: block; margin-bottom: 2px; }
+.ww-popup span { display: block; font-size: 12px; color: #4B5563; }

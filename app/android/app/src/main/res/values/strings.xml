@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">WalkWise</string>
+    <string name="title_activity_main">WalkWise</string>
+    <string name="package_name">tn.supcom.walkwise</string>
+    <string name="custom_url_scheme">tn.supcom.walkwise</string>
+</resources>
