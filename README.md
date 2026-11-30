@@ -263,10 +263,26 @@ Le script crée le projet Ionic, installe les dépendances (AngularFire 22, Leaf
 
 ---
 
+## 10 bis. Signalements (écrans 6, 7 et 8 du prototype)
+
+| Étape | Où |
+|---|---|
+| Formulaire en 2 clics (type, position, photo facultative) puis « Merci ! #WW-XXXX » | onglet Signalement : `pages/signaler/` |
+| Détail d'un signalement : badges, validité 24 h, Confirmer / Infirmer / Annuler | toucher une épingle sur la carte : `pages/carte/report-sheet.component.*` |
+| Écritures Firestore (création, votes, photo) | `core/report.service.ts` |
+| Sécurité (un vote par personne, compteurs vérifiés, validité prolongée par une confirmation) | `firestore.rules`, bloc `signalements` |
+
+- Un signalement vit 24 h ; chaque nouvelle confirmation le renouvelle (plafond : 7 jours après la création).
+- Après 3 infirmations, il disparaît de la carte et des calculs d'itinéraire.
+- La photo est réduite (JPEG, 1024 px max) et stockée dans `signalements/{id}/photos/main` : Cloud Storage n'est pas utilisé.
+- Les émulateurs rechargent `firestore.rules` tout seuls ; pas besoin de les redémarrer.
+
+---
+
 ## 11. Prochaines étapes
 
 1. Itinéraires rapide / confortable avec OpenRouteService et calcul du score d'ombre.
 2. Météo et mode pluie avec Open-Meteo.
-3. Connexion (email et Google) et formulaire de signalement, avec confirmation / infirmation.
+3. ~~Connexion et formulaire de signalement avec confirmation / infirmation~~ : fait (section 10 bis), à tester sur émulateur Android.
 4. Alertes de pluie (Firebase FCM).
 5. Build Android avec Capacitor (`ionic build`, `npx cap add android`, puis Android Studio sur le poste de développement : le SDK Android n'est pas dans l'image Docker).

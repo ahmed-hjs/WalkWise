@@ -154,7 +154,7 @@ export class ItineraryService {
       instructions: false,
     };
     if (alternatives) body['alternative_routes'] = { target_count: 3, weight_factor: 1.8, share_factor: 0.6 };
-    const res = await fetch('https://api.openrouteservice.org/v2/directions/foot-walking/geojson', {
+    const res = await fetch('https://api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: WALKWISE.orsApiKey },
       body: JSON.stringify(body),

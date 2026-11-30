@@ -84,9 +84,24 @@ service cloud.firestore {
     // ---------- Signalements ----------
     match /signalements/{id} {
 
+      function reportPath() {
+        return /databases/$(database)/documents/signalements/$(id);
+      }
+      function votePath(uid) {
+        return /databases/$(database)/documents/signalements/$(id)/votes/$(uid);
+      }
+      // Vote de l'utilisateur avant / après l'écriture (les deux écritures partent dans le même batch).
+      function voteBefore(uid) {
+        return exists(votePath(uid)) ? get(votePath(uid)).data.value : 'none';
+      }
+      function voteAfter(uid) {
+        return existsAfter(votePath(uid)) ? getAfter(votePath(uid)).data.value : 'none';
+      }
+
       function validReport(d) {
         return d.keys().hasAll(['type', 'lat', 'lng', 'authorId', 'createdAt', 'expiresAt'])
-          && d.keys().hasOnly(['type', 'lat', 'lng', 'authorId', 'createdAt', 'expiresAt', 'note', 'photoUrl'])
+          && d.keys().hasOnly(['type', 'lat', 'lng', 'authorId', 'createdAt', 'expiresAt', 'note', 'photoUrl',
+                               'hasPhoto', 'confirmations', 'infirmations'])
           && d.type in ['ombre', 'boue', 'inondation', 'trottoir']
           && d.lat is number && d.lat >= -90 && d.lat <= 90
           && d.lng is number && d.lng >= -180 && d.lng <= 180
@@ -96,23 +111,70 @@ service cloud.firestore {
           && d.expiresAt > request.time
           && d.expiresAt <= request.time + duration.value(7, 'd')
           && (!('note' in d) || (d.note is string && d.note.size() <= 280))
-          && (!('photoUrl' in d) || d.photoUrl is string);
+          && (!('photoUrl' in d) || d.photoUrl is string)
+          && (!('hasPhoto' in d) || d.hasPhoto is bool)
+          && (!('confirmations' in d) || d.confirmations == 0)
+          && (!('infirmations' in d) || d.infirmations == 0);
+      }
+
+      // Mise à jour des compteurs par un utilisateur connecté : elle doit refléter EXACTEMENT son changement de vote
+      // (écrit dans le même batch), et la validité ne peut être prolongée que par une nouvelle confirmation.
+      function validTally(uid) {
+        let r = resource.data;
+        let n = request.resource.data;
+        let changed = n.diff(r).affectedKeys();
+        let before = voteBefore(uid);
+        let after = voteAfter(uid);
+        let newConfirm = after == 'confirm' && before != 'confirm';
+        return changed.hasOnly(['confirmations', 'infirmations', 'expiresAt', 'lastConfirmedAt'])
+          && n.get('confirmations', 0) == r.get('confirmations', 0)
+               + (after == 'confirm' ? 1 : 0) - (before == 'confirm' ? 1 : 0)
+          && n.get('infirmations', 0) == r.get('infirmations', 0)
+               + (after == 'infirm' ? 1 : 0) - (before == 'infirm' ? 1 : 0)
+          && (!changed.hasAny(['expiresAt'])
+              || (newConfirm
+                  && n.expiresAt >= r.expiresAt
+                  && n.expiresAt <= request.time + duration.value(24, 'h')
+                  && n.expiresAt <= r.createdAt + duration.value(7, 'd')))
+          && (!changed.hasAny(['lastConfirmedAt'])
+              || (newConfirm && n.lastConfirmedAt == request.time));
       }
 
       allow read: if true;
       allow create: if isSignedIn() && validReport(request.resource.data);
-      // Modération : l'admin peut modifier ou supprimer ; l'auteur peut supprimer le sien.
-      allow update: if isAdmin();
+      // Modération : l'admin peut tout modifier ; tout utilisateur connecté peut seulement faire évoluer
+      // les compteurs de votes (voir validTally). L'auteur ou l'admin peuvent supprimer.
+      allow update: if isAdmin() || (isSignedIn() && validTally(request.auth.uid));
       allow delete: if isAdmin() || (isSignedIn() && resource.data.authorId == request.auth.uid);
 
-      // Confirmer / infirmer : un vote par utilisateur (id du document = uid)
+      // Confirmer / infirmer : un vote par utilisateur (id du document = uid), pas sur son propre signalement
       match /votes/{uid} {
         allow read: if true;
         allow create, update: if isOwner(uid)
-          && request.resource.data.keys().hasOnly(['value', 'updatedAt'])
+          && request.resource.data.keys().hasOnly(['value', 'updatedAt', 'initials'])
           && request.resource.data.value in ['confirm', 'infirm']
-          && request.resource.data.updatedAt == request.time;
+          && request.resource.data.updatedAt == request.time
+          && (!('initials' in request.resource.data)
+              || (request.resource.data.initials is string && request.resource.data.initials.size() <= 2))
+          && get(reportPath()).data.authorId != uid
+          && request.time < get(reportPath()).data.expiresAt;
         allow delete: if isOwner(uid) || isAdmin();
+      }
+
+      // Photo (JPEG réduit, en data-URL) : stockée à part pour ne pas alourdir les listes de signalements.
+      // Cloud Storage n'est pas utilisé : il impose le forfait Blaze.
+      match /photos/{pid} {
+        allow read: if true;
+        allow create: if isSignedIn()
+          && pid == 'main'
+          && getAfter(reportPath()).data.authorId == request.auth.uid
+          && request.resource.data.keys().hasOnly(['data', 'createdAt'])
+          && request.resource.data.data is string
+          && request.resource.data.data.size() <= 400000
+          && request.resource.data.data.matches('^data:image/jpeg;base64,.*')
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+        allow delete: if isAdmin() || (isSignedIn() && get(reportPath()).data.authorId == request.auth.uid);
       }
     }
   }
