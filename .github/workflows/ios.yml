@@ -10,7 +10,7 @@ on:
 
 jobs:
   ipa:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -25,7 +25,7 @@ jobs:
         run: |
           XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
           if [ -z "$XC" ]; then
-            echo "::error::Aucun Xcode 26 sur ce Mac GitHub. Remplacer 'runs-on: macos-15' par 'runs-on: macos-26' dans .github/workflows/ios.yml."
+            echo "::error::Aucun Xcode 26 sur ce Mac GitHub. Remplacer 'runs-on: macos-26' par 'runs-on: macos-26' dans .github/workflows/ios.yml."
             ls -d /Applications/Xcode*.app
             exit 1
           fi
