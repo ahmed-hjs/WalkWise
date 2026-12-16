@@ -16,7 +16,7 @@ Limites d'Apple pour un Apple ID gratuit : l'app expire au bout de **7 jours** (
 3. Sur la page du dépôt : onglet **Actions** → **iOS (IPA pour Sideloadly)** → **Run workflow** → **Run workflow**.
 4. Quand l'exécution est verte : ouvre-la, section **Artifacts** en bas → **WalkWise-ios**. Tu obtiens un .zip : décompresse-le pour avoir `WalkWise.ipa`.
 
-Si l'étape « Choisir Xcode 26 » échoue : dans `.github/workflows/ios.yml`, remplace `runs-on: macos-15` par `runs-on: macos-26`, pousse, relance. Pour toute autre erreur, copie les dernières lignes rouges du journal.
+Pour toute autre erreur, copie les dernières lignes rouges du journal.
 
 Dépôt privé : GitHub compte les minutes sur Mac plus cher (quota gratuit limité). Une compilation prend environ 10 à 15 min : quelques compilations par mois passent sans problème.
 

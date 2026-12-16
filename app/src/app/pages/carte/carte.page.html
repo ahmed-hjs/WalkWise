@@ -245,8 +245,25 @@
       </div>
     </div>
 
-    <div class="sheet-routes" [class.rain]="isRain()" [class.heat]="mode() === 'canicule'">
-      <div class="grabber"></div>
+    <div class="sheet-routes" [class.rain]="isRain()" [class.heat]="mode() === 'canicule'" [class.collapsed]="sheetCollapsed()">
+      <!-- Poignée : glisser vers le bas pour réduire (voir la carte), vers le haut ou toucher pour rouvrir -->
+      <div class="grab-zone" role="button" tabindex="0"
+        [attr.aria-label]="sheetCollapsed() ? 'Agrandir la liste des itinéraires' : 'Réduire la liste des itinéraires'"
+        (pointerdown)="grabStart($event)" (pointerup)="grabEnd($event)" (pointercancel)="grabY = null"
+        (keydown.enter)="toggleSheet()" (keydown.space)="toggleSheet()">
+        <div class="grabber"></div>
+      </div>
+      @if (sheetCollapsed() && plan(); as p) {
+        <div class="sheet-mini">
+          <button type="button" class="mini-sum" (click)="toggleSheet()">
+            <b>{{ minutes((selected() === 'short' ? p.short : p.best).duration) }} min</b>
+            <span>{{ selected() === 'short' ? 'Le plus court' : 'Le plus confortable' }}@if (headScore()) { · Ombre {{ headScore() }}/10 }</span>
+          </button>
+          <button type="button" class="mini-go" [class.blue]="isRain()" (click)="startNavigation()" aria-label="Démarrer la navigation">
+            <ww-icon name="navigate" [size]="24" />
+          </button>
+        </div>
+      }
       <div class="sheet-head">
         <h1>Itinéraires</h1>
         <span class="wx-chip" [class.rain]="isRain()">{{ wxChip() }}</span>

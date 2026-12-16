@@ -1,6 +1,8 @@
 import { isDevMode } from '@angular/core';
-import { initializeApp, provideFirebaseApp } from '@angular/fire/app';
-import { connectAuthEmulator, getAuth, provideAuth } from '@angular/fire/auth';
+import { Capacitor } from '@capacitor/core';
+import { getApp, initializeApp, provideFirebaseApp } from '@angular/fire/app';
+import { connectAuthEmulator, getAuth, initializeAuth, provideAuth } from '@angular/fire/auth';
+import { indexedDBLocalPersistence } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore, provideFirestore } from '@angular/fire/firestore';
 import { devHost } from './dev-host';
 import { WALKWISE } from './walkwise.config';
@@ -13,7 +15,13 @@ export function provideWalkwiseFirebase() {
   return [
     provideFirebaseApp(() => initializeApp(WALKWISE.firebase)),
     provideAuth(() => {
-      const auth = getAuth();
+      // Sur téléphone, getAuth() charge aussi l'outil de connexion par popup (une page Google cachée). Sur iOS,
+      // l'app est servie en capacitor://localhost : cette page ne se charge jamais et Firebase Auth reste bloqué
+      // (onglets Profil et Signalement sur « Chargement… »). initializeAuth sans popup règle le problème ;
+      // la connexion Google sur téléphone passe de toute façon par le plugin natif.
+      const auth = Capacitor.isNativePlatform()
+        ? initializeAuth(getApp(), { persistence: indexedDBLocalPersistence })
+        : getAuth();
       if (useEmu) {
         connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
       }

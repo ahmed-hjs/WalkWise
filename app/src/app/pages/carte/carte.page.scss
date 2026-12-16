@@ -511,3 +511,23 @@ button { font-family: inherit; cursor: pointer; border: 0; background: none; pad
   input { flex: 1; min-width: 0; height: 46px; padding: 0 14px; border: 1.5px solid var(--ww-line); border-radius: 14px; font: inherit; font-size: 16px; }
   .mini-btn { flex: none; height: 46px; padding: 0 16px; border-radius: 14px; background: var(--ww-ink); color: #fff; font-weight: 700; }
 }
+
+// ---------- Feuille des itinéraires réduite : la carte reste visible ----------
+.sheet-routes .grab-zone {
+  margin: -10px -18px 0; padding: 10px 0 4px; cursor: grab; touch-action: none;
+  .grabber { margin-bottom: 10px; }
+}
+.sheet-routes.collapsed {
+  > :not(.grab-zone):not(.sheet-mini) { display: none; }
+  .grab-zone .grabber { margin-bottom: 6px; }
+}
+.sheet-mini {
+  display: flex; align-items: center; gap: 12px;
+  .mini-sum { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; text-align: left;
+    b { font-size: 24px; font-weight: 800; color: var(--ww-ink); }
+    span { font-size: 15px; color: var(--ww-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; } }
+  .mini-go { flex: none; width: 58px; height: 58px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: var(--ww-sun); color: var(--ww-ink); box-shadow: 0 6px 16px rgba(245, 158, 11, 0.35);
+    &.blue { background: #2563EB; color: #fff; box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35); } }
+}
+

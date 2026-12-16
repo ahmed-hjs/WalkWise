@@ -299,7 +299,7 @@ export class CartePage implements OnInit, OnDestroy {
     void this.ombre.charger().then((idx) => {
       if (!idx) return;
       // Mention obligatoire des sources des bâtiments (OSM ; Overture si utilisé)
-      if (/overture/i.test(this.ombre.source())) this.map?.attributionControl.addAttribution('Bâtiments © Overture Maps Foundation');
+      if (/overture/i.test(this.ombre.source())) this.attrib?.addAttribution('Overture Maps');
       if (this.view() === 'routes') this.recompute();
     });
     this.subs.add(this.points$.subscribe({
@@ -360,8 +360,11 @@ export class CartePage implements OnInit, OnDestroy {
     el.style.position = 'absolute';
     el.style.inset = '0';
 
-    this.map = L.map(el, { zoomControl: false })
+    this.map = L.map(el, { zoomControl: false, attributionControl: false })
       .setView(L.latLng(center.lat, center.lng), defaultZoom);
+    // Mention obligatoire (licence ODbL d'OpenStreetMap), en petit et en haut à droite : elle ne gêne plus
+    // la météo ni le bouton +. Le logo « Leaflet » (facultatif) est retiré.
+    this.attrib = L.control.attribution({ prefix: false, position: 'topright' }).addTo(this.map);
 
     // Ombres portées : un calque à part, opaque à l'intérieur et translucide dans son ensemble.
     // Les ombres qui se chevauchent se fondent en une seule teinte au lieu de s'assombrir.
@@ -375,7 +378,7 @@ export class CartePage implements OnInit, OnDestroy {
     // Fond de carte OpenStreetMap (bâtiments et arbres du calcul d'ombre : mêmes données, licence ODbL)
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
-      attribution: '© <a href="https://www.openstreetmap.org/copyright">contributeurs OpenStreetMap</a>',
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(this.map);
 
     // Contour de la zone pilote
@@ -924,6 +927,7 @@ export class CartePage implements OnInit, OnDestroy {
     }
     this.origin = o;
     this.fitPending = true;
+    this.sheetCollapsed.set(false);
     const res = await this.routing.fetchCandidates(this.origin, dest, this.lastZones);
     this.cands = res.cands;
     this.estimated.set(res.estimated);
@@ -1107,7 +1111,8 @@ export class CartePage implements OnInit, OnDestroy {
     // pas à chaque mouvement du curseur d'heure, sinon la carte saute pendant le glissement.
     if (this.fitPending) {
       this.fitPending = false;
-      this.map.fitBounds(bounds, { paddingTopLeft: [30, 210], paddingBottomRight: [30, 380], maxZoom: 18 });
+      const bas = this.sheetCollapsed() ? 130 : 380;
+      this.map.fitBounds(bounds, { paddingTopLeft: [30, 210], paddingBottomRight: [30, bas], maxZoom: 18 });
     }
   }
   private fitPending = true;
@@ -1144,6 +1149,7 @@ export class CartePage implements OnInit, OnDestroy {
 
   /** Ombres portées des bâtiments et des arbres à l'heure choisie (dessin sur canvas : des centaines de polygones). */
   private shadowRenderer?: L.Canvas;
+  private attrib?: L.Control.Attribution;
   private drawShadows(bounds: L.LatLngBounds) {
     const idx = this.ombre.index();
     if (!idx || !this.origin) return;
@@ -1321,6 +1327,30 @@ export class CartePage implements OnInit, OnDestroy {
     } else {
       void this.startGpsWatch();
     }
+  }
+
+  // ---------- Feuille des itinéraires repliable ----------
+  sheetCollapsed = signal(false);
+  grabY: number | null = null;
+  grabStart(ev: PointerEvent) {
+    this.grabY = ev.clientY;
+    (ev.target as HTMLElement).setPointerCapture?.(ev.pointerId);
+  }
+  grabEnd(ev: PointerEvent) {
+    if (this.grabY === null) return;
+    const dy = ev.clientY - this.grabY;
+    this.grabY = null;
+    if (dy > 30) this.setSheetCollapsed(true);        // glissé vers le bas : réduire
+    else if (dy < -30) this.setSheetCollapsed(false); // glissé vers le haut : agrandir
+    else this.toggleSheet();                          // simple toucher
+  }
+  toggleSheet() { this.setSheetCollapsed(!this.sheetCollapsed()); }
+  private setSheetCollapsed(v: boolean) {
+    if (v === this.sheetCollapsed()) return;
+    this.sheetCollapsed.set(v);
+    // Recadrer les tracés sur la place libérée (ou reprise) par la feuille
+    this.fitPending = true;
+    setTimeout(() => { this.map.invalidateSize(); this.draw(); }, 0);
   }
 
   // ---------- Menu Démo (pour le jury : ce que l'utilisateur ne voit pas) ----------

@@ -146,3 +146,16 @@ ion-tab-button {
   font-size: 12px;
   cursor: pointer;
 }
+
+/* Éléments créés par Leaflet (hors du composant Angular : styles globaux) */
+// Crédits de la carte (obligatoires) : petits, en haut à droite, sous les éléments du haut
+.map .leaflet-top.leaflet-right { top: calc(env(safe-area-inset-top, 0px) + 196px); }
+.map .leaflet-control-attribution {
+  font-size: 10px; line-height: 1.4; padding: 1px 6px; border-radius: 8px 0 0 8px;
+  background: rgba(255, 255, 255, 0.7); color: #6B7280;
+  a { color: #6B7280; }
+}
+@media (min-width: 700px) {
+  .map .leaflet-top.leaflet-right { top: 12px; }
+}
+.map .leaflet-top.leaflet-right .leaflet-control-attribution { margin: 0; }
