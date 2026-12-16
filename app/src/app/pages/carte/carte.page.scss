@@ -58,6 +58,7 @@ button { font-family: inherit; cursor: pointer; border: 0; background: none; pad
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
 }
 
+.banner-actions { display: flex; align-items: center; gap: 2px; flex: none; }
 .banner {
   align-self: stretch;
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -202,7 +203,12 @@ button { font-family: inherit; cursor: pointer; border: 0; background: none; pad
 
   .round-btn { background: #F3F4F6; box-shadow: none; }
   .trip-lines { min-width: 0; display: flex; flex-direction: column; gap: 8px; font-size: 19px; }
-  .from { display: flex; align-items: center; gap: 12px; color: var(--ww-muted); }
+  .from {
+    display: flex; align-items: center; gap: 12px; color: var(--ww-muted);
+    background: none; border: 0; padding: 0; font: inherit; text-align: left; min-width: 0;
+    .from-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    small { flex: none; font-size: 13px; font-weight: 700; color: var(--ww-water); }
+  }
   .to { display: flex; align-items: center; gap: 10px; font-weight: 800; color: var(--ww-ink); ww-icon { color: #D97706; } }
   .dot-blue { width: 14px; height: 14px; border-radius: 50%; background: var(--ww-water); margin: 0 3px; }
 }
@@ -229,7 +235,7 @@ button { font-family: inherit; cursor: pointer; border: 0; background: none; pad
   display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px;
   border-radius: 16px; background: #fff; font-size: 15px; font-weight: 600; color: var(--ww-ink);
   box-shadow: 0 2px 8px rgba(17, 24, 39, 0.12);
-  i { width: 16px; height: 16px; border-radius: 4px; background: #9CA3AF; &.blue { background: #60A5FA; } }
+  i { width: 16px; height: 16px; border-radius: 4px; background: #9CA3AF; &.blue { background: #60A5FA; } &.night { background: #1E3A8A; border-radius: 50%; } }
 }
 
 .sheet-routes {
@@ -377,4 +383,14 @@ button { font-family: inherit; cursor: pointer; border: 0; background: none; pad
 :host ::ng-deep .sel-ring {
   width: 76px; height: 76px; border-radius: 50%; box-sizing: border-box;
   border: 3px solid var(--ww-water); background: rgba(59, 130, 246, 0.18);
+}
+
+// Ligne « Départ : … · Modifier » de l'écran 3
+.origin-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 16px; padding: 12px 14px;
+  background: #fff; border: 1px solid var(--ww-line); border-radius: 16px; font: inherit; font-size: 16px;
+  color: var(--ww-ink); text-align: left;
+  .dot-blue { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--ww-water); }
+  span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  small { flex: none; font-size: 13px; font-weight: 700; color: var(--ww-water); }
 }

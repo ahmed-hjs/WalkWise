@@ -8,3 +8,5 @@ firebase-debug.log
 firestore-debug.log
 ui-debug.log
 .env
+data/osm/osm-brut.json
+data/osm/overture-batiments.geojson

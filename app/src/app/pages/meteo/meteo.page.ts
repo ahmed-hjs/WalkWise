@@ -56,7 +56,8 @@ export class MeteoPage {
 
   uv(w: Wx) { return this.weather.uvLabel(w.uv); }
   sky(w: Wx) { return this.weather.sky(w); }
-  slotIcon(w: Wx): IconName { return w.rain >= 50 ? 'rain' : 'sun'; }
+  slotIcon(w: Wx): IconName { return this.weather.icon(w); }
+  icon(w: Wx): IconName { return this.weather.icon(w); }
 
   fmtDist(m: number): string {
     return m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`;

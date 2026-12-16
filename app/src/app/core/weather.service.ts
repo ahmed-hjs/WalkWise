@@ -1,13 +1,23 @@
 import { Injectable, signal } from '@angular/core';
+import * as SunCalc from 'suncalc';
+
+import type { IconName } from './icons';
 import { WALKWISE } from './walkwise.config';
 
 export type Mode = 'normal' | 'pluie' | 'canicule';
-export interface Wx { temp: number; feels: number; uv: number; rain: number; wind: number; live: boolean; sim: boolean; }
+export interface Wx {
+  temp: number; feels: number; uv: number; rain: number; wind: number;
+  /** Couverture nuageuse, 0-100 % : par ciel couvert, l'ombre compte moins. */
+  cloud: number;
+  /** Soleil sous l'horizon à cette heure (SunCalc) : pas de « Ensoleillé » ni de UV la nuit. */
+  night: boolean;
+  live: boolean; sim: boolean;
+}
 export interface RainAlert { tomorrow: boolean; hour: number; prob: number; }
 
-interface Hourly { temp: number[]; feels: number[]; uv: number[]; rain: number[]; wind: number[]; }
+interface Hourly { temp: number[]; feels: number[]; uv: number[]; rain: number[]; wind: number[]; cloud: number[]; }
 
-const EMPTY: Wx = { temp: 0, feels: 0, uv: 0, rain: 0, wind: 0, live: false, sim: false };
+const EMPTY: Wx = { temp: 0, feels: 0, uv: 0, rain: 0, wind: 0, cloud: 0, night: false, live: false, sim: false };
 
 /** Météo Open-Meteo (gratuite, sans clé) + presets de simulation « Pluie » / « Canicule » du prototype. */
 @Injectable({ providedIn: 'root' })
@@ -24,7 +34,7 @@ export class WeatherService {
     const { lat, lng } = WALKWISE.pilotZone.center;
     const url =
       `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}` +
-      '&hourly=temperature_2m,apparent_temperature,uv_index,precipitation_probability,wind_speed_10m' +
+      '&hourly=temperature_2m,apparent_temperature,uv_index,precipitation_probability,wind_speed_10m,cloud_cover' +
       '&timezone=auto&forecast_days=2';
     try {
       const res = await fetch(url);
@@ -32,7 +42,7 @@ export class WeatherService {
       const d = (await res.json()) as {
         hourly: {
           temperature_2m: number[]; apparent_temperature: number[]; uv_index: number[];
-          precipitation_probability: number[]; wind_speed_10m: number[];
+          precipitation_probability: number[]; wind_speed_10m: number[]; cloud_cover?: number[];
         };
       };
       this.hourly.set({
@@ -41,6 +51,7 @@ export class WeatherService {
         uv: d.hourly.uv_index,
         rain: d.hourly.precipitation_probability,
         wind: d.hourly.wind_speed_10m,
+        cloud: d.hourly.cloud_cover ?? [],
       });
       this.loadedAt = Date.now();
     } catch (e) {
@@ -59,16 +70,18 @@ export class WeatherService {
       uv: Math.round(h.uv[i] ?? 0),
       rain: Math.round(h.rain[i] ?? 0),
       wind: Math.round(h.wind[i] ?? 0),
+      cloud: Math.round(h.cloud[i] ?? 0),
+      night: this.isNight(i),
       live: true,
       sim: false,
     };
   }
 
-  /** Météo à l'heure donnée (0-23, aujourd'hui). À appeler dans un computed : lit un signal. */
+  /** Météo à l'heure donnée (0-23 aujourd'hui, 24-47 demain). À appeler dans un computed : lit un signal. */
   at(hour: number, mode: Mode = 'normal'): Wx {
-    if (mode === 'pluie') return { temp: 14, feels: 12, uv: 2, rain: 80, wind: 25, live: false, sim: true };
-    if (mode === 'canicule') return { temp: 41, feels: 44, uv: 11, rain: 0, wind: 8, live: false, sim: true };
-    return this.atIndex(Math.min(23, Math.max(0, Math.round(hour))));
+    if (mode === 'pluie') return { temp: 14, feels: 12, uv: 2, rain: 80, wind: 25, cloud: 100, night: false, live: false, sim: true };
+    if (mode === 'canicule') return { temp: 41, feels: 44, uv: 11, rain: 0, wind: 8, cloud: 0, night: false, live: false, sim: true };
+    return this.atIndex(Math.min(47, Math.max(0, Math.round(hour))));
   }
 
   /** Quatre créneaux de 2 h à partir de l'heure donnée (dans les 48 h prévues). */
@@ -98,7 +111,26 @@ export class WeatherService {
   }
 
   sky(w: Wx): string {
-    return w.rain >= 60 ? 'Pluvieux' : w.rain >= 30 ? 'Nuageux, pluie possible' : 'Ensoleillé';
+    if (w.rain >= 60) return 'Pluvieux';
+    if (w.rain >= 30) return 'Nuageux, pluie possible';
+    if (w.night) return w.cloud >= 70 ? 'Nuit couverte' : 'Nuit claire';
+    return w.cloud >= 70 ? 'Couvert' : w.cloud >= 30 ? 'Partiellement nuageux' : 'Ensoleillé';
+  }
+
+  /** Icône cohérente avec sky() : pluie, lune la nuit, nuage par ciel couvert, soleil sinon. */
+  icon(w: Wx): IconName {
+    if (w.rain >= 50) return 'rain';
+    if (w.night) return 'moon';
+    return w.cloud >= 70 ? 'cloud' : 'sun';
+  }
+
+  /** Index horaire (0 = aujourd'hui 00 h, 24 = demain 00 h) -> soleil sous l'horizon au milieu de l'heure ? */
+  private isNight(i: number): boolean {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setTime(d.getTime() + (i + 0.5) * 3_600_000);
+    const { lat, lng } = WALKWISE.pilotZone.center;
+    return SunCalc.getPosition(d, lat, lng).altitude < 0;
   }
 
   uvLabel(uv: number): string {

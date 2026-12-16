@@ -9,7 +9,7 @@
           <div class="temp">{{ now().temp }} °C</div>
           <div class="feel">Ressenti {{ now().feels }} °C · {{ sky(now()) }}</div>
         </div>
-        <span class="hero-icon"><ww-icon [name]="rainy() ? 'rain' : 'sun'" [size]="84" [stroke]="1.4" /></span>
+        <span class="hero-icon"><ww-icon [name]="icon(now())" [size]="84" [stroke]="1.4" /></span>
         <div class="pills">
           <span class="pill uv">UV {{ now().uv }} · {{ uv(now()) }}</span>
           <span class="pill rain">Pluie {{ now().rain }} %</span>

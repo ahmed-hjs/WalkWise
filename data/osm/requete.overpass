@@ -1,0 +1,11 @@
+// Bâtiments et arbres autour du Technopôle d'El Ghazala (zone pilote + 300 m de marge pour les ombres longues).
+// Boîte : sud, ouest, nord, est. Elle est recalculée par scripts/extraire-batiments.mjs (--centre, --rayon) :
+// ce fichier sert de référence et peut être collé tel quel sur https://overpass-turbo.eu pour visualiser les données.
+[out:json][timeout:120];
+(
+  way["building"](36.8746,10.1632,36.9070,10.2034);
+  relation["building"](36.8746,10.1632,36.9070,10.2034);
+  node["natural"="tree"](36.8746,10.1632,36.9070,10.2034);
+  way["natural"="tree_row"](36.8746,10.1632,36.9070,10.2034);
+);
+out tags geom;

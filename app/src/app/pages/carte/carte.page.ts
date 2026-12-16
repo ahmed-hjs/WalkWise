@@ -20,14 +20,17 @@ import { ReportSheetComponent } from './report-sheet.component';
 import { PrefsService } from '../../core/prefs.service';
 import { Mode, WeatherService } from '../../core/weather.service';
 import {
-  Candidate, Evaluated, ItineraryService, LL, Plan, haversine, pointAt, distToPolyline,
+  Candidate, Evaluated, ItineraryService, LL, Plan, dateAt, haversine, pointAt, distToPolyline,
 } from '../../core/itinerary.service';
+import { OmbreService } from '../../core/ombre.service';
+import { ALTITUDE_MIN, soleil } from '../../core/ombre';
+import * as SunCalc from 'suncalc';
 
 type LayerKey = 'eau' | 'signalements' | 'ombre';
 type DraftKind = 'eau' | 'banc' | 'abri' | 'ombre';
 type View = 'map' | 'search' | 'routes';
 type Tone = 'blue' | 'amber' | 'red' | 'dark';
-type HourChoice = 'now' | '13' | '15' | 'other';
+type HourChoice = 'now' | 'p2' | 'p4' | 'other';
 interface Dest { name: string; lat: number; lng: number; }
 interface SearchResult extends Dest { id: number; }
 
@@ -67,6 +70,7 @@ export class CartePage implements OnInit, OnDestroy {
   private auth = inject(AuthService);
   private routing = inject(ItineraryService);
   private prefs = inject(PrefsService);
+  private ombre = inject(OmbreService);
   private reportSvc = inject(ReportService);
   readonly weather = inject(WeatherService);
 
@@ -119,8 +123,11 @@ export class CartePage implements OnInit, OnDestroy {
   locError = signal('');
   hasExamples = signal(false);
   toast = signal('');
-  readonly nowHour = new Date().getHours();
-  mapWeather = computed(() => this.weather.at(this.nowHour, 'normal'));
+  /** Heure actuelle, rafraîchie chaque minute (le curseur et le mode nuit en dépendent). */
+  private now = signal(new Date());
+  get nowHour(): number { return this.now().getHours(); }
+  private clock = setInterval(() => this.now.set(new Date()), 60_000);
+  mapWeather = computed(() => this.weather.at(this.now().getHours(), 'normal'));
   mapWeatherText = computed(() => {
     const w = this.mapWeather();
     return w.live ? `${w.temp} °C · UV ${w.uv} · ${this.weather.label(w)}` : 'Météo indisponible';
@@ -134,16 +141,26 @@ export class CartePage implements OnInit, OnDestroy {
   recents = signal<Dest[]>(this.loadRecents());
   nearby = signal<{ name: string; lat: number; lng: number; icon: IconName; dist: number; tone: Tone }[]>([]);
   hourChoice = signal<HourChoice>('now');
-  otherHours = Array.from({ length: 16 }, (_, i) => i + 6);
+  /** Curseur : de l'heure actuelle à +10 h (une heure > 23 = le lendemain). */
+  static readonly PLAGE = 10;
+  otherHours = computed(() => Array.from({ length: CartePage.PLAGE }, (_, i) => this.now().getHours() + i + 1));
 
   // ---------- Comparateur d'itinéraires (écran 4) ----------
-  hour = signal(this.nowHour);
-  rangeMin = signal(13);
-  rangeMax = signal(17);
+  hour = signal(new Date().getHours());
+  rangeMin = computed(() => this.now().getHours());
+  rangeMax = computed(() => this.now().getHours() + CartePage.PLAGE);
   rangeMid = computed(() => Math.round((this.rangeMin() + this.rangeMax()) / 2));
   mode = signal<Mode>('normal');
   dest = signal<Dest | null>(null);
   originName = signal('Ma position');
+  /** Point de départ choisi par l'utilisateur ; null = position GPS. */
+  customOrigin = signal<Dest | null>(null);
+  originLabel = computed(() => this.customOrigin()?.name ?? 'Ma position');
+  /** Le panneau de recherche sert à choisir la destination ou le départ. */
+  searchTarget = signal<'dest' | 'origin'>('dest');
+  pickingOrigin = signal(false);
+  /** Écran à rouvrir une fois le départ choisi. */
+  private originReturn: 'search' | 'routes' = 'search';
   plan = signal<Plan | null>(null);
   selected = signal<'short' | 'best'>('best');
   loadingRoute = signal(false);
@@ -162,7 +179,7 @@ export class CartePage implements OnInit, OnDestroy {
   isRain = computed(() => this.mode() === 'pluie');
   headScore = computed(() => {
     const p = this.plan();
-    if (!p || this.isRain()) return '';
+    if (!p || this.isRain() || p.night) return '';
     const e = this.selected() === 'short' ? p.short : p.best;
     return fmtScore(e.score);
   });
@@ -184,6 +201,11 @@ export class CartePage implements OnInit, OnDestroy {
   private draftCircle?: L.Circle;
 
   constructor() {
+    // Mode nuit : fond de carte sombre du coucher au lever du soleil (comme les modes Pluie et Canicule)
+    effect(() => {
+      const night = this.nightMode();
+      this.mapEl?.nativeElement.classList.toggle('mode-nuit', night);
+    });
     // Quand le statut admin change : réafficher les marqueurs (bouton « Supprimer ») et fermer l'éditeur
     effect(() => {
       const admin = this.isAdmin();
@@ -199,6 +221,13 @@ export class CartePage implements OnInit, OnDestroy {
   ngOnInit() {
     this.initMap();
     void this.weather.load();
+    // Bâtiments et arbres embarqués : dès qu'ils sont chargés, le score d'ombre passe en calcul réel
+    void this.ombre.charger().then((idx) => {
+      if (!idx) return;
+      // Mention obligatoire des sources des bâtiments (OSM ; Overture si utilisé)
+      if (/overture/i.test(this.ombre.source())) this.map?.attributionControl.addAttribution('Bâtiments © Overture Maps Foundation');
+      if (this.view() === 'routes') this.recompute();
+    });
     this.subs.add(this.points$.subscribe({
       next: (p) => { this.lastPoints = p; this.renderPoints(p); this.updateExamples(); this.refreshNearby(); },
       error: (e) => console.error(e),
@@ -241,6 +270,7 @@ export class CartePage implements OnInit, OnDestroy {
     this.subs.unsubscribe();
     clearTimeout(this.searchTimer);
     clearTimeout(this.toastTimer);
+    clearInterval(this.clock);
     this.cancel();
     this.map?.remove();
   }
@@ -257,10 +287,19 @@ export class CartePage implements OnInit, OnDestroy {
     this.map = L.map(el, { zoomControl: false })
       .setView(L.latLng(center.lat, center.lng), defaultZoom);
 
-    // Fond clair (données OpenStreetMap, style CARTO Positron) : proche du fond gris du prototype
+    // Ombres portées : un calque à part, opaque à l'intérieur et translucide dans son ensemble.
+    // Les ombres qui se chevauchent se fondent en une seule teinte au lieu de s'assombrir.
+    const pane = this.map.createPane('ombres');
+    pane.style.zIndex = '390';
+    pane.style.opacity = '0.3';
+    pane.style.pointerEvents = 'none';
+    this.shadowRenderer = L.canvas({ pane: 'ombres', padding: 0.5 });
+    el.classList.toggle('mode-nuit', this.nightMode());
+
+    // Fond de carte OpenStreetMap (bâtiments et arbres du calcul d'ombre : mêmes données, licence ODbL)
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
-      attribution: '© OpenStreetMap',
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">contributeurs OpenStreetMap</a>',
     }).addTo(this.map);
 
     // Contour de la zone pilote
@@ -420,7 +459,35 @@ export class CartePage implements OnInit, OnDestroy {
     this.adminMode.set('pick');
   }
 
+  /** Relevé terrain : placer le nouveau lieu à la position GPS actuelle (repère toujours déplaçable). */
+  locating = signal(false);
+  async addAtMyPosition() {
+    if (!this.isAdmin() || this.locating()) return;
+    this.locating.set(true);
+    try {
+      const pos = await Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+      const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
+      this.setMe(ll, false);
+      this.map.flyTo(ll, 18);
+      this.placeDraft(ll);
+      this.adminMode.set('form');
+      const acc = Math.round(pos.coords.accuracy ?? 0);
+      this.showToast(acc > 0
+        ? `Position GPS : précision ± ${acc} m${acc > 15 ? ' (ajuste le repère si besoin)' : ''}`
+        : 'Position GPS placée : ajuste le repère si besoin');
+    } catch (e) {
+      console.error(e);
+      this.showToast('Position indisponible : autorise la localisation, ou touche la carte.');
+    } finally {
+      this.locating.set(false);
+    }
+  }
+
   private onMapClick(e: L.LeafletMouseEvent) {
+    if (this.pickingOrigin()) {
+      this.setOrigin({ name: 'Point choisi sur la carte', lat: e.latlng.lat, lng: e.latlng.lng });
+      return;
+    }
     if (this.selectedReport()) this.closeReport(); // un toucher sur la carte referme le détail
     if (!this.isAdmin() || this.adminMode() === 'off') return;
     this.placeDraft(e.latlng);
@@ -539,12 +606,19 @@ export class CartePage implements OnInit, OnDestroy {
   // ---------- Écran 3 : destination et heure de départ ----------
   openSearch() {
     this.closeReport();
+    // Heure de départ restée dans le passé (page ouverte depuis longtemps) : on revient à « Maintenant »
+    this.now.set(new Date());
+    if (this.hour() < this.nowHour || this.hour() > this.nowHour + CartePage.PLAGE) {
+      this.hour.set(this.nowHour);
+      this.hourChoice.set('now');
+    }
     this.view.set('search');
     this.refreshNearby();
     setTimeout(() => this.searchInput?.nativeElement.focus(), 150);
   }
 
   closeSearch() {
+    if (this.searchTarget() === 'origin') { this.finishOrigin(); return; }
     this.view.set('map');
     this.query.set('');
     this.results.set([]);
@@ -589,6 +663,66 @@ export class CartePage implements OnInit, OnDestroy {
     } finally {
       this.searching.set(false);
       this.searched.set(true);
+    }
+  }
+
+  // ---------- Point de départ ----------
+
+  /** Ouvre le panneau de recherche pour choisir le départ (depuis l'écran 3 ou le comparateur). */
+  openOriginSearch(from: 'search' | 'routes') {
+    this.originReturn = from;
+    this.searchTarget.set('origin');
+    this.query.set('');
+    this.results.set([]);
+    this.searched.set(false);
+    this.view.set('search');
+    this.refreshNearby();
+    setTimeout(() => this.searchInput?.nativeElement.focus(), 150);
+  }
+
+  /** Un lieu touché dans la liste : destination ou départ selon le mode du panneau. */
+  choosePlace(d: Dest) {
+    if (this.searchTarget() === 'origin') {
+      this.setOrigin({ name: this.shortName(d.name), lat: d.lat, lng: d.lng });
+    } else {
+      void this.startRoute(d);
+    }
+  }
+
+  useGpsOrigin() {
+    this.customOrigin.set(null);
+    this.finishOrigin(true);
+  }
+
+  startPickOrigin() {
+    this.pickingOrigin.set(true);
+    if (this.view() === 'routes') this.routeLayer.clearLayers();
+    setTimeout(() => this.map.invalidateSize(), 0);
+  }
+
+  cancelPickOrigin() {
+    this.pickingOrigin.set(false);
+    if (this.view() === 'routes') this.draw();
+  }
+
+  private setOrigin(d: Dest) {
+    this.pickingOrigin.set(false);
+    this.customOrigin.set(d);
+    this.finishOrigin(true);
+  }
+
+  /** Revient à l'écran d'où l'on venait ; recalcule les itinéraires si le départ a changé. */
+  private finishOrigin(changed = false) {
+    this.searchTarget.set('dest');
+    this.query.set('');
+    this.results.set([]);
+    this.searched.set(false);
+    const d = this.dest();
+    if (this.originReturn === 'routes' && d) {
+      if (changed) void this.startRoute(d);
+      else { this.view.set('routes'); this.draw(); }
+    } else {
+      this.view.set('search');
     }
   }
 
@@ -640,22 +774,39 @@ export class CartePage implements OnInit, OnDestroy {
 
   /** Heure de départ choisie par les puces de l'écran 3. */
   chooseHour(choice: HourChoice) {
+    this.now.set(new Date());
     this.hourChoice.set(choice);
-    if (choice === 'now') this.setHourRange(this.nowHour);
-    else if (choice === '13') this.setHourRange(13);
-    else if (choice === '15') this.setHourRange(15);
+    if (choice === 'now') this.hour.set(this.nowHour);
+    else if (choice === 'p2') this.hour.set(this.nowHour + 2);
+    else if (choice === 'p4') this.hour.set(this.nowHour + 4);
   }
 
   onOtherHour(ev: Event) {
-    this.setHourRange(Number((ev.target as HTMLSelectElement).value));
+    this.hour.set(Number((ev.target as HTMLSelectElement).value));
   }
 
-  private setHourRange(h: number) {
-    this.hour.set(h);
-    // Le curseur garde 13 h-17 h comme dans le prototype et s'élargit si l'heure choisie est en dehors
-    this.rangeMin.set(Math.min(13, h));
-    this.rangeMax.set(Math.max(17, h));
+  /** « 15 h », ou « 3 h (demain) » au-delà de minuit. */
+  hourLabel(h: number, demain = false): string {
+    return `${h % 24} h${demain && h >= 24 ? ' (demain)' : ''}`;
   }
+
+  // ---------- Mode nuit : du coucher au lever du soleil ----------
+  /** Soleil sous l'horizon (même seuil que le score d'ombre) à l'heure donnée, au centre de la zone pilote. */
+  private isNightAt(h: number): boolean {
+    const { lat, lng } = WALKWISE.pilotZone.center;
+    return soleil(dateAt(h, this.now()), lat, lng).altitude < ALTITUDE_MIN;
+  }
+  /** Nuit sur la carte : à l'heure de départ choisie (itinéraires), sinon maintenant. */
+  nightMode = computed(() =>
+    this.view() === 'routes' ? (this.plan()?.night ?? this.isNightAt(this.hour())) : this.isNightAt(this.now().getHours() + this.now().getMinutes() / 60));
+  /** Heure du prochain lever du soleil après l'heure choisie, ex. « 7 h 48 ». */
+  sunrise = computed(() => {
+    const { lat, lng } = WALKWISE.pilotZone.center;
+    const from = dateAt(this.view() === 'routes' ? this.hour() : this.now().getHours(), this.now());
+    let t = SunCalc.getTimes(from, lat, lng).sunrise;
+    if (t.getTime() <= from.getTime()) t = SunCalc.getTimes(new Date(from.getTime() + 86_400_000), lat, lng).sunrise;
+    return `${t.getHours()} h ${String(t.getMinutes()).padStart(2, '0')}`;
+  });
 
   // ---------- Écran 4 : comparateur d'itinéraires ----------
   async startRoute(d: Dest) {
@@ -685,6 +836,8 @@ export class CartePage implements OnInit, OnDestroy {
   }
 
   private async getOrigin(): Promise<LL> {
+    const custom = this.customOrigin();
+    if (custom) { this.originName.set(custom.name); return { lat: custom.lat, lng: custom.lng }; }
     if (this.meLL) { this.originName.set('Ma position'); return { lat: this.meLL.lat, lng: this.meLL.lng }; }
     try {
       const pos = await Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 5000 });
@@ -735,6 +888,9 @@ export class CartePage implements OnInit, OnDestroy {
       floods: this.currentFloods(),
       hour: this.hour(),
       mode: this.mode(),
+      date: dateAt(this.hour()),
+      ombre: this.ombre.index(),
+      cloud: this.wx().live ? this.wx().cloud : undefined,
     });
     this.plan.set(plan);
     this.floodCount.set(this.currentFloods().length);
@@ -767,6 +923,12 @@ export class CartePage implements OnInit, OnDestroy {
           radius: z.rayon, stroke: false, fillColor: '#6B7280', fillOpacity: Math.max(0.08, (z.score / 100) * 0.3), interactive: false,
         }).addTo(this.routeLayer);
       }
+      // Ombres portées calculées (bâtiments, arbres) autour des tracés, à l'heure choisie
+      if (!plan.night) {
+        const zone = L.latLngBounds([[this.origin.lat, this.origin.lng], [dest.lat, dest.lng]]);
+        for (const e of [plan.short, plan.best]) for (const c of e.coords) zone.extend([c.lat, c.lng]);
+        this.drawShadows(zone.pad(0.15));
+      }
     }
 
     // Tracés : le non sélectionné d'abord, le sélectionné par-dessus
@@ -785,7 +947,7 @@ export class CartePage implements OnInit, OnDestroy {
         else { color = '#16A34A'; tag = ' · à sec'; tone = 'good'; }
       } else if (key === 'best' || plan.same) {
         color = '#16A34A';
-        tag = e.shade >= 0.5 ? ' · ombre' : '';
+        tag = e.shade >= 0.5 && !plan.night ? ' · ombre' : '';
         tone = 'good';
       }
       const latlngs = e.coords.map((c) => [c.lat, c.lng] as [number, number]);
@@ -845,7 +1007,29 @@ export class CartePage implements OnInit, OnDestroy {
   }
 
   shadePct(e: Evaluated): number {
-    return Math.round(e.shade * 100);
+    return e.night ? 0 : Math.round(e.shade * 100);
+  }
+
+  /** Part (%) de l'itinéraire sélectionné où l'ombre est réellement calculée. */
+  calcPct(p: Plan): number {
+    const e = this.selected() === 'short' ? p.short : p.best;
+    return Math.round(e.calc * 100);
+  }
+
+  ombreChargee = computed(() => this.ombre.etat() === 'charge');
+
+  /** Ombres portées des bâtiments et des arbres à l'heure choisie (dessin sur canvas : des centaines de polygones). */
+  private shadowRenderer?: L.Canvas;
+  private drawShadows(bounds: L.LatLngBounds) {
+    const idx = this.ombre.index();
+    if (!idx || !this.origin) return;
+    const s = soleil(dateAt(this.hour()), this.origin.lat, this.origin.lng);
+    const o = idx.ombresPortees(
+      { sud: bounds.getSouth(), ouest: bounds.getWest(), nord: bounds.getNorth(), est: bounds.getEast() }, s,
+    );
+    const style = { renderer: this.shadowRenderer, pane: 'ombres', stroke: false, fillColor: '#111827', fillOpacity: 1, interactive: false };
+    for (const poly of o.bats) L.polygon(poly, style).addTo(this.routeLayer);
+    for (const a of o.arbres) L.circle([a.lat, a.lng], { ...style, radius: a.r }).addTo(this.routeLayer);
   }
 
   startNavigation() {

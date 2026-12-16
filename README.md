@@ -25,7 +25,7 @@ Cette version est un **prototype web de l'écran Carte**, exécuté dans Docker.
 | Connexion (email et Google) | Fait (Google natif sur Android via `@capacitor-firebase/authentication`, nécessite un vrai projet Firebase, pas les émulateurs) |
 | Mode administrateur : ajout / suppression de points d'eau, de repos et de zones d'ombre depuis la carte | Fait (compte `ahmed.hajsaid@supcom.tn`, email vérifié) |
 | Formulaire de signalement, confirmer / infirmer | À faire |
-| Itinéraires rapide / confortable (OpenRouteService) et score d'ombre | À faire |
+| Itinéraires rapide / confortable (OpenRouteService) et score d'ombre | Fait : score d'ombre calculé (bâtiments et arbres OSM + soleil, section 10 ter) dès que `batiments.json` est généré ; sinon estimation horaire |
 | Météo et mode pluie (Open-Meteo) | À faire |
 | Alertes de pluie (Firebase FCM) | À faire |
 | Build et test sur Android (Capacitor + Android Studio) | À faire |
@@ -279,9 +279,60 @@ Le script crée le projet Ionic, installe les dépendances (AngularFire 22, Leaf
 
 ---
 
+## 10 ter. Calcul d'ombre (étapes 3 et 4 du dossier technique)
+
+Principe : lancer de rayons 2.5D. Un point du trajet est à l'ombre si, en regardant vers le soleil, on rencontre une façade plus haute que le rayon à cet endroit. Position du soleil : **SunCalc** (local, sans réseau). Bâtiments et arbres : **OpenStreetMap**, extraits une fois et embarqués dans l'app (aucun appel réseau pendant l'usage).
+
+### Étape 3 : générer les données (une fois, puis à chaque amélioration d'OSM)
+
+```bash
+docker compose run --rm -w /workspace dev node scripts/extraire-batiments.mjs --telecharger --email ton.email@supcom.tn
+```
+
+- Télécharge depuis Overpass les bâtiments et arbres dans un rayon de 1 800 m autour de la zone pilote (`data/osm/osm-brut.json`, ignoré par Git), puis écrit **`app/src/assets/ombre/batiments.json`** (à committer : l'app en a besoin).
+- Affiche le **% de bâtiments dont la hauteur est connue** (tag `height` ou `building:levels`). À noter dans le rapport. Sinon : 9 m par défaut (3 m pour garages et abris, 7 m pour une maison).
+- Relancer sans `--telecharger` ré-extrait le fichier brut déjà présent, sans réseau.
+- Si Overpass répond 429 ou 504 : réessayer plus tard, ou ajouter `--serveur https://overpass.kumi.systems/api/interpreter`.
+- Pour améliorer les hauteurs : ajouter `building:levels` sur les bâtiments du Technopôle sur openstreetmap.org, puis relancer avec `--telecharger`.
+
+### Combler les quartiers sans bâtiments dans OSM : Overture Maps
+
+Beaucoup de quartiers ont leurs rues dans OSM mais pas leurs bâtiments. **Overture Maps** contient les bâtiments OSM (avec leurs hauteurs) **plus** les empreintes détectées sur images satellite (Microsoft, Google).
+
+```bash
+# 1) Télécharger les bâtiments Overture de la zone (conteneur Python jetable, 1 à 2 min)
+docker run --rm -v "$PWD":/w -w /w python:3.12-slim sh -c "pip install -q overturemaps && overturemaps download --bbox=10.1631,36.8745,10.2035,36.9071 -f geojson -t building -o data/osm/overture-batiments.geojson"
+# 2) Extraire : bâtiments Overture + arbres OSM (data/osm/osm-brut.json)
+docker compose run --rm -w /workspace dev node scripts/extraire-batiments.mjs --overture data/osm/overture-batiments.geojson
+```
+
+Le bilan indique la part de chaque source (OpenStreetMap, Microsoft, Google). La carte affiche alors « Bâtiments © Overture Maps Foundation » (mention obligatoire).
+
+### Trous dans les données, coucher du soleil, ombres sur la carte
+
+- Un point du trajet sans aucun bâtiment connu à moins de 60 m n'est **pas** compté « plein soleil » : il prend l'estimation horaire. L'écran indique « Ombre calculée sur X % du trajet, estimée ailleurs ».
+- Après le coucher du soleil (SunCalc), pas de score d'ombre : « Soleil couché : l'ombre ne compte pas », le plus court est recommandé.
+- Sur l'écran des itinéraires, les **ombres portées** des bâtiments et des arbres sont dessinées pour l'heure choisie : utile pour vérifier le calcul sur le terrain (protocole de validation).
+
+### Étape 4 : le calcul dans l'app
+
+| Fichier | Rôle |
+|---|---|
+| `core/ombre.ts` | Soleil (SunCalc), test d'ombre d'un point (`ombrePoint`, version directe), `IndexOmbre` (grille de 25 m, rapide) ; arbres = disques décalés à l'opposé du soleil |
+| `core/ombre.service.ts` | Charge `assets/ombre/batiments.json` une fois ; absent = repli sur l'estimation horaire |
+| `core/itinerary.service.ts` | `evaluate()` : par point, max(zones manuelles admin, bâtiment 0,9, arbre 0,65) ; `choose()` : l'ombre pèse moins par ciel couvert (≥ 50 %) |
+| `core/weather.service.ts` | Ajout de la couverture nuageuse (`cloud_cover`, Open-Meteo) |
+| `core/ombre.spec.ts` | Tests : soleil d'hiver à midi, mur au sud/nord, 9 h vs 15 h, arbres, index = version directe, intégration dans `evaluate()` |
+
+Lancer les tests : `docker compose run --rm -w /workspace/app dev npx ng test --no-watch`.
+
+L'écran des itinéraires indique la source : « Ombre calculée à 15 h : bâtiments et arbres OpenStreetMap… » ou « Ombre estimée selon l'heure » (fichier absent), et « Ciel couvert : l'ombre compte moins ».
+
+Limites (à annoncer) : hauteur constante par bâtiment, relief ignoré, arbres approximés, ombre supposée fixe pendant le trajet. Les zones d'ombre manuelles (mode admin) complètent ce qu'OSM ne contient pas (auvents, arcades, arbres non cartographiés).
+
 ## 11. Prochaines étapes
 
-1. Itinéraires rapide / confortable avec OpenRouteService et calcul du score d'ombre.
+1. ~~Itinéraires rapide / confortable avec OpenRouteService et calcul du score d'ombre~~ : fait (section 10 ter). Reste à générer `batiments.json` et à valider l'ombre sur le terrain (10 points × 3 heures, ≥ 80 % de concordance).
 2. Météo et mode pluie avec Open-Meteo.
 3. ~~Connexion et formulaire de signalement avec confirmation / infirmation~~ : fait (section 10 bis), à tester sur émulateur Android.
 4. Alertes de pluie (Firebase FCM).

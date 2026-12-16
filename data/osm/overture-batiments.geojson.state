@@ -1,0 +1,14 @@
+{
+  "last_release": "2026-11-18.0",
+  "last_run": "2026-12-16T00:01:07.608795+00:00",
+  "theme": "buildings",
+  "type": "building",
+  "bbox": {
+    "xmin": 10.1631,
+    "ymin": 36.8745,
+    "xmax": 10.2035,
+    "ymax": 36.9071
+  },
+  "backend": "geojson",
+  "output": "/w/data/osm/overture-batiments.geojson"
+}

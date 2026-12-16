@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { WALKWISE } from './walkwise.config';
 import { PointEauRepos, Signalement, ZoneOmbre } from './models';
 import { Mode } from './weather.service';
+import { ALTITUDE_MIN, IndexOmbre, soleil } from './ombre';
 
 export interface LL { lat: number; lng: number; }
 export interface Candidate { id: string; coords: LL[]; distance: number; duration: number; }
@@ -10,12 +11,20 @@ export interface Evaluated extends Candidate {
   score: number;    // score de confort sur 10
   flooded: number;  // zones inondées signalées traversées
   water: number;    // points d'eau à moins de 50 m du tracé
+  calc: number;     // part du tracé où l'ombre est calculée (bâtiments connus à moins de 60 m), 0-1
+  night: boolean;   // soleil couché à l'heure de départ : l'ombre ne compte pas
 }
 export interface Plan {
   short: Evaluated;
   best: Evaluated;
   same: boolean;
   recommended: 'short' | 'best';
+  /** calcul = bâtiments OSM + position du soleil ; estimation = heuristique horaire (données absentes). */
+  source: 'calcul' | 'estimation';
+  /** Ciel couvert (≥ 50 %) : l'ombre pèse moins dans le choix de l'itinéraire confortable. */
+  overcast: boolean;
+  /** Soleil couché à l'heure de départ : pas de score d'ombre, le plus court est recommandé. */
+  night: boolean;
 }
 export interface Ctx {
   zones: ZoneOmbre[];
@@ -23,6 +32,25 @@ export interface Ctx {
   floods: Signalement[]; // signalements de type « inondation » encore valides
   hour: number;
   mode: Mode;
+  /** Date et heure de départ exactes (sinon : aujourd'hui à `hour` h). */
+  date?: Date;
+  /** Index des bâtiments et arbres (OmbreService). Absent ou null : estimation horaire. */
+  ombre?: IndexOmbre | null;
+  /** Couverture nuageuse à l'heure de départ, 0-100 (Open-Meteo). */
+  cloud?: number;
+}
+
+/** Aujourd'hui à l'heure donnée (heure locale de l'appareil). */
+export function dateAt(hour: number, base = new Date()): Date {
+  const d = new Date(base);
+  d.setHours(Math.floor(hour), Math.round((hour % 1) * 60), 0, 0);
+  return d;
+}
+
+/** Poids de l'ombre dans le choix : par ciel couvert, le soleil direct gêne moins. */
+export function shadeWeight(cloud?: number): number {
+  if (cloud == null) return 1;
+  return cloud >= 80 ? 0.35 : cloud >= 50 ? 0.7 : 1;
 }
 
 const WALK_SPEED = 1.35; // m/s ≈ 4,9 km/h
@@ -93,7 +121,7 @@ export function distToPolyline(p: LL, coords: LL[]): number {
 }
 
 /**
- * Ombre ambiante due aux bâtiments quand le soleil est bas (estimation) :
+ * Repli quand les bâtiments ne sont pas chargés. Ombre ambiante due aux bâtiments quand le soleil est bas (estimation) :
  * nulle autour de 13 h, elle grandit en fin d'après-midi et le matin.
  */
 export function ambientShade(hour: number): number {
@@ -131,13 +159,19 @@ export class ItineraryService {
   }
 
   private async fromOrs(o: LL, d: LL, zones: ZoneOmbre[]): Promise<Candidate[]> {
-    const jobs: Promise<Candidate[]>[] = [this.ors([o, d], true)];
+    // Par défaut, le profil piéton d'OpenRouteService suit la préférence « recommended », qui privilégie les rues
+    // calmes et peut faire des détours : le vrai plus court vient de preference: 'shortest'. La version
+    // « recommended » reste un candidat (souvent plus agréable), évalué comme les autres.
+    const jobs: Promise<Candidate[]>[] = [
+      this.ors([o, d], true, 'shortest').catch(() => this.ors([o, d], true)),
+      this.ors([o, d], false, 'recommended').catch(() => []),
+    ];
     // Détours via les zones les plus ombragées proches du trajet direct
     const near = zones
       .filter((z) => distToPolyline({ lat: z.lat, lng: z.lng }, [o, d]) <= 400)
       .sort((a, b) => b.score - a.score)
       .slice(0, 2);
-    for (const z of near) jobs.push(this.ors([o, { lat: z.lat, lng: z.lng }, d], false).catch(() => []));
+    for (const z of near) jobs.push(this.ors([o, { lat: z.lat, lng: z.lng }, d], false, 'shortest').catch(() => []));
     const all = (await Promise.all(jobs)).flat();
     const seen = new Set<string>();
     return all.filter((c) => {
@@ -148,11 +182,12 @@ export class ItineraryService {
     });
   }
 
-  private async ors(coords: LL[], alternatives: boolean): Promise<Candidate[]> {
+  private async ors(coords: LL[], alternatives: boolean, preference?: 'shortest' | 'recommended'): Promise<Candidate[]> {
     const body: Record<string, unknown> = {
       coordinates: coords.map((c) => [c.lng, c.lat]),
       instructions: false,
     };
+    if (preference) body['preference'] = preference;
     if (alternatives) body['alternative_routes'] = { target_count: 3, weight_factor: 1.8, share_factor: 0.6 };
     const res = await fetch('https://api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson', {
       method: 'POST',
@@ -193,19 +228,33 @@ export class ItineraryService {
 
   evaluate(c: Candidate, ctx: Ctx): Evaluated {
     const pts = sample(c.coords, 8);
-    const ambient = ambientShade(ctx.hour);
+    const idx = ctx.ombre && !ctx.ombre.vide ? ctx.ombre : null;
+    // Position du soleil (SunCalc, local) calculée une fois par tracé : elle varie très peu sur 1 à 2 km
+    const sun = soleil(ctx.date ?? dateAt(ctx.hour), pts[0].lat, pts[0].lng);
+    const night = sun.altitude < ALTITUDE_MIN;
+    const ambient = ambientShade(ctx.hour % 24);
     let sum = 0;
+    let known = 0;
     for (const p of pts) {
       let s = 0;
+      if (night) { sum += 1; continue; } // pas de soleil : rien à éviter
+      // Zones d'ombre manuelles (mode admin) : arbres, auvents, arcades absents d'OSM
       for (const z of ctx.zones) {
         if (haversine(p, z) <= z.rayon) s = Math.max(s, z.score / 100);
       }
-      sum += Math.max(s, ambient);
+      if (idx && idx.couvert(p)) {
+        s = Math.max(s, idx.niveau(p, sun)); // bâtiments et arbres connus autour : calcul réel
+        known++;
+      } else {
+        s = Math.max(s, ambient);            // aucun bâtiment connu à moins de 60 m : estimation horaire
+      }
+      sum += s;
     }
     const shade = pts.length ? sum / pts.length : 0;
+    const calc = pts.length && !night ? known / pts.length : 0;
     const flooded = ctx.floods.filter((f) => distToPolyline(f, c.coords) <= 30).length;
     const water = ctx.points.filter((p) => p.type === 'eau' && distToPolyline(p, c.coords) <= 50).length;
-    return { ...c, shade, score: Math.round(shade * 100) / 10, flooded, water };
+    return { ...c, shade, score: Math.round(shade * 100) / 10, flooded, water, calc, night };
   }
 
   choose(cands: Candidate[], ctx: Ctx): Plan {
@@ -220,16 +269,20 @@ export class ItineraryService {
         b.flooded < a.flooded || (b.flooded === a.flooded && b.duration < a.duration) ? b : a);
     } else {
       const k = ctx.mode === 'canicule' ? 0.04 : 0.12; // points de score cédés par minute de détour
+      const w = ctx.mode === 'canicule' ? 1 : shadeWeight(ctx.cloud);
       const val = (e: Evaluated) =>
-        e.score - (k * (e.duration - short.duration)) / 60 + (ctx.mode === 'canicule' ? Math.min(e.water, 3) * 0.15 : 0);
+        w * e.score - (k * (e.duration - short.duration)) / 60 + (ctx.mode === 'canicule' ? Math.min(e.water, 3) * 0.15 : 0);
       best = ok.reduce((a, b) => (val(b) > val(a) ? b : a));
     }
 
     const same = best.id === short.id;
+    const night = short.night;
     let recommended: 'short' | 'best' = 'best';
-    if (same) recommended = 'short';
+    if (same || (night && ctx.mode !== 'pluie')) recommended = 'short';
     else if (ctx.mode === 'pluie') recommended = best.flooded < short.flooded ? 'best' : 'short';
     else if (best.duration > short.duration && best.shade - short.shade < 0.05) recommended = 'short';
-    return { short, best, same, recommended };
+    const source: Plan['source'] = ctx.ombre && !ctx.ombre.vide && Math.max(short.calc, best.calc) > 0 ? 'calcul' : 'estimation';
+    const overcast = !night && ctx.mode === 'normal' && (ctx.cloud ?? 0) >= 50;
+    return { short, best, same, recommended, source, overcast, night };
   }
 }
