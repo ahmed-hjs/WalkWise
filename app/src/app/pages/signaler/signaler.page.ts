@@ -13,7 +13,9 @@ import { WALKWISE } from '../../core/walkwise.config';
 import { WwIconComponent } from '../../core/ww-icon.component';
 
 type Step = 'form' | 'done';
-type PosKind = 'gps' | 'manual' | 'fallback';
+type PosKind = 'gps' | 'manual' | 'photo' | 'none';
+/** Distance maximale photo - signalement acceptée par le serveur de vérification (verif/, DISTANCE_MAX_M). */
+const PHOTO_DIST_MAX = 150;
 interface LL { lat: number; lng: number; }
 interface Done { id: string; code: string; type: ReportType; place: string; at: LL; verif: string; restant?: number; }
 
@@ -46,9 +48,25 @@ export class SignalerPage implements OnDestroy {
   place = signal('Recherche de votre position…');
   locating = signal(false);
   private placeToken = 0;
-  posTitle = computed(() =>
-    this.posKind() === 'manual' ? 'Position choisie' : this.posKind() === 'fallback' ? 'Position approximative' : 'Position actuelle',
-  );
+  posTitle = computed(() => {
+    switch (this.posKind()) {
+      case 'manual': return 'Position choisie';
+      case 'photo': return 'Lieu de la photo';
+      case 'none': return 'Position non partagée';
+      default: return 'Position actuelle';
+    }
+  });
+  /** Lieu de prise de la photo (GPS de la photo, sinon position du téléphone au moment de la prise). */
+  photoLoc = signal<LL | null>(null);
+  /** La photo a été prise loin du lieu du signalement : on propose de déplacer le signalement. */
+  photoFar = computed(() => {
+    const ph = this.photoLoc();
+    const p = this.pos();
+    if (!ph || !this.photo()) return null;
+    if (!p) return { d: null as number | null };
+    const d = haversine(ph, p);
+    return d > PHOTO_DIST_MAX ? { d: Math.round(d) as number | null } : null;
+  });
   outsideZone = computed(() => {
     const p = this.pos();
     if (!p) return false;
@@ -78,7 +96,8 @@ export class SignalerPage implements OnDestroy {
   canSubmit = computed(() => !!this.type() && !!this.pos() && !!this.photo() && !this.submitting() && !this.photoBusy());
 
   ionViewWillEnter() {
-    if (this.step() === 'form' && this.posKind() !== 'manual') void this.locate();
+    // Position choisie à la main ou lieu de la photo : on la garde ; sinon on redemande la position actuelle
+    if (this.step() === 'form' && (this.posKind() === 'gps' || this.posKind() === 'none')) void this.locate();
   }
 
   ngOnDestroy() {
@@ -100,8 +119,10 @@ export class SignalerPage implements OnDestroy {
       const p = await Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 8000 });
       this.setPos({ lat: p.coords.latitude, lng: p.coords.longitude }, 'gps');
     } catch {
-      // Pas de GPS ou permission refusée : on part du centre de la zone pilote et on invite à ajuster.
-      this.setPos({ ...WALKWISE.pilotZone.center }, 'fallback');
+      // Pas de GPS ou permission refusée : on ne suppose aucune position, l'utilisateur la choisit.
+      this.pos.set(null);
+      this.posKind.set('none');
+      this.place.set('Activez la localisation ou choisissez sur la carte');
     } finally {
       this.locating.set(false);
     }
@@ -117,6 +138,17 @@ export class SignalerPage implements OnDestroy {
     void placeName(p.lat, p.lng).then((label) => {
       if (token === this.placeToken) this.place.set(label);
     });
+  }
+
+  /** Bouton « Ma position » : revient à la position GPS actuelle. */
+  useMyPosition() {
+    void this.locate();
+  }
+
+  /** Suggestion : placer le signalement là où la photo a été prise. */
+  usePhotoLocation() {
+    const ph = this.photoLoc();
+    if (ph) this.setPos(ph, 'photo');
   }
 
   openAdjust() {
@@ -167,6 +199,11 @@ export class SignalerPage implements OnDestroy {
       ]);
       this.photoMeta = { exif, appareil };
       this.photo.set(data);
+      const loc = exif.lat != null && exif.lng != null ? { lat: exif.lat, lng: exif.lng }
+        : appareil.lat != null && appareil.lng != null ? { lat: appareil.lat, lng: appareil.lng } : null;
+      this.photoLoc.set(loc);
+      // Pas encore de position de signalement : on prend directement le lieu de la photo
+      if (loc && !this.pos()) this.setPos(loc, 'photo');
     } catch (e) {
       this.photoMeta = null;
       this.photoError.set(photoErrorText(e));
@@ -187,6 +224,7 @@ export class SignalerPage implements OnDestroy {
   removePhoto() {
     this.photo.set(null);
     this.photoMeta = null;
+    this.photoLoc.set(null);
     this.photoError.set('');
   }
 

@@ -1,0 +1,89 @@
+<ion-content>
+  <div class="page">
+    <h1>Profil</h1>
+
+    @if (!auth.ready()) {
+      <p class="sub">Chargement…</p>
+    } @else if (auth.me(); as me) {
+      <!-- ============ Connecté ============ -->
+      <p class="sub">Votre compte WalkWise</p>
+
+      <section class="card who">
+        <span class="avatar">{{ initial(me.displayName || me.email) }}</span>
+        <span class="who-txt">
+          <b>{{ me.displayName || me.email }}</b>
+          @if (me.displayName) { <small>{{ me.email }}</small> }
+        </span>
+        @if (auth.isAdmin()) { <span class="badge">🛠 Admin</span> }
+      </section>
+
+      @if (auth.isAdmin()) {
+        <section class="card note">
+          <span class="n-ico"><ww-icon name="shield" [size]="24" /></span>
+          <span>Sur la carte : « 🛠 Ajouter » crée des points d’eau, de repos et des zones d’ombre ; « 🔔 » liste les nouveaux signalements, que vous pouvez supprimer.</span>
+        </section>
+      }
+
+      @if (!me.emailVerified) {
+        <section class="card warn">
+          <b>Adresse email non vérifiée</b>
+          <small>Certaines fonctions (comme le mode administrateur) en ont besoin. En développement, le lien s’affiche dans le terminal de <code>docker compose</code> (« To verify the email address »).</small>
+          <button type="button" class="cta small" (click)="refresh()" [disabled]="busy()"><ww-icon name="check" [size]="22" /> J’ai vérifié mon email</button>
+          <button type="button" class="cta small ghost" (click)="resend()" [disabled]="busy()">Renvoyer l’email</button>
+        </section>
+      }
+
+      @if (info()) { <p class="msg info">{{ info() }}</p> }
+      @if (error()) { <p class="msg err" role="alert">{{ error() }}</p> }
+
+      <button type="button" class="cta ghost" (click)="logout()"><ww-icon name="logout" [size]="22" /> Se déconnecter</button>
+    } @else {
+      <!-- ============ Connexion / inscription ============ -->
+      <p class="sub">{{ mode() === 'login' ? 'Connectez-vous pour signaler et confirmer des problèmes.' : 'Créez un compte en quelques secondes.' }}</p>
+
+      <div class="seg" role="tablist">
+        <button type="button" role="tab" [class.on]="mode() === 'login'" [attr.aria-selected]="mode() === 'login'" (click)="setMode('login')">Connexion</button>
+        <button type="button" role="tab" [class.on]="mode() === 'signup'" [attr.aria-selected]="mode() === 'signup'" (click)="setMode('signup')">Inscription</button>
+      </div>
+
+      <form class="card form" (submit)="$event.preventDefault(); submit()">
+        <label class="field">
+          <span>Email</span>
+          <span class="input">
+            <ww-icon name="mail" [size]="22" />
+            <input type="email" autocomplete="email" inputmode="email" placeholder="prenom@exemple.tn"
+              [value]="email()" (input)="email.set($any($event.target).value)" />
+          </span>
+        </label>
+        <label class="field">
+          <span>Mot de passe</span>
+          <span class="input">
+            <ww-icon name="lock" [size]="22" />
+            <input [type]="showPwd() ? 'text' : 'password'"
+              [attr.autocomplete]="mode() === 'login' ? 'current-password' : 'new-password'"
+              [placeholder]="mode() === 'signup' ? '6 caractères minimum' : '••••••••'"
+              [value]="password()" (input)="password.set($any($event.target).value)" />
+            <button type="button" class="eye" [attr.aria-label]="showPwd() ? 'Masquer le mot de passe' : 'Afficher le mot de passe'" (click)="showPwd.set(!showPwd())">
+              <ww-icon [name]="showPwd() ? 'eyeoff' : 'eye'" [size]="22" />
+            </button>
+          </span>
+        </label>
+
+        @if (error()) { <p class="msg err" role="alert">{{ error() }}</p> }
+        @if (info()) { <p class="msg info">{{ info() }}</p> }
+
+        <button type="submit" class="cta" [disabled]="busy()">
+          <ww-icon name="user" [size]="24" />
+          {{ busy() ? 'Patientez…' : mode() === 'login' ? 'Se connecter' : 'Créer mon compte' }}
+        </button>
+      </form>
+
+      <div class="sep"><span>ou</span></div>
+
+      <button type="button" class="cta ghost" (click)="google()" [disabled]="busy()">
+        <ww-icon name="globe" [size]="22" /> Continuer avec Google
+      </button>
+      <p class="foot">La carte, les itinéraires et la météo restent consultables sans compte.</p>
+    }
+  </div>
+</ion-content>

@@ -52,6 +52,7 @@ h2 { margin: 22px 0 12px; font-size: 20px; font-weight: 800; color: var(--ww-ink
     b { font-size: 18px; color: var(--ww-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   }
   .link { font-size: 17px; font-weight: 800; color: #2563EB; padding: 10px 4px; &:disabled { opacity: 0.5; } }
+  .p-actions { flex: none; display: flex; gap: 12px; }
 }
 .hint { margin: 8px 6px 0; font-size: 14px; color: var(--ww-sun-ink); }
 
@@ -144,4 +145,16 @@ h2 { margin: 22px 0 12px; font-size: 20px; font-weight: 800; color: var(--ww-ink
   border-radius: 16px; background: var(--ww-sun-soft); color: var(--ww-sun-ink);
   b { font-size: 16px; }
   small { font-size: 14px; line-height: 1.35; }
+}
+
+// Photo prise loin du lieu du signalement : proposer de le déplacer
+.far {
+  display: flex; flex-direction: column; gap: 6px; margin: 12px 0 0; padding: 12px 14px;
+  border-radius: 16px; background: #EFF6FF; border: 1.5px solid #BFDBFE; color: var(--ww-water-ink);
+  b { font-size: 16px; }
+  small { font-size: 14px; color: #475569; }
+  .far-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  .mini { height: 38px; padding: 0 14px; border-radius: 19px; border: 1.5px solid #BFDBFE; background: #fff;
+    font-size: 14px; font-weight: 700; color: var(--ww-water-ink);
+    &.primary { background: #2563EB; border-color: #2563EB; color: #fff; } }
 }

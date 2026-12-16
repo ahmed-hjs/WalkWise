@@ -1,4 +1,4 @@
-<ion-content [fullscreen]="true" [scrollY]="false">
+<ion-content [scrollY]="false">
   <div #mapEl class="map"></div>
 
   <!-- ============ Écran 2 : carte principale ============ -->
@@ -45,6 +45,7 @@
           }
         }
       </div>
+      <button type="button" class="chip demo" [class.on]="demoActive()" (click)="demoOpen.set(true)">🎬 {{ demoLabel() }}</button>
     </div>
 
     <!-- Admin : signalements publiés récemment (vérifiés par le serveur), suppression manuelle possible -->
@@ -82,9 +83,6 @@
     }
 
     @if (adminMode() !== 'form' && !selectedReport()) {
-      @if (hasExamples()) {
-        <div class="demo-pill">Données fictives de démonstration</div>
-      }
       <button type="button" class="weather-card" (click)="goMeteo()">
         <span class="wc-icon"><ww-icon [name]="weather.icon(mapWeather())" [size]="28" /></span>
         <span class="wc-text">
@@ -238,12 +236,7 @@
         </div>
       </div>
 
-      <div class="sim-tag"><i></i>Simulation météo (démo)</div>
-      <div class="seg">
-        <button type="button" [class.on]="mode() === 'normal'" (click)="setMode('normal')">Normal</button>
-        <button type="button" class="rain" [class.on]="mode() === 'pluie'" (click)="setMode('pluie')">Pluie</button>
-        <button type="button" class="heat" [class.on]="mode() === 'canicule'" (click)="setMode('canicule')">Canicule</button>
-      </div>
+      <button type="button" class="chip demo" [class.on]="demoActive()" (click)="demoOpen.set(true)">🎬 {{ demoLabel() }}</button>
       <div class="legend">
         <i [class.blue]="isRain()" [class.night]="nightMode() && !isRain()"></i>
         @if (isRain()) { Zones basses inondées }
@@ -383,6 +376,85 @@
       <button type="button" class="cta" [class.blue]="isRain()" [disabled]="!plan()" (click)="startNavigation()">
         <ww-icon name="navigate" [size]="24" /> Démarrer la navigation
       </button>
+    </div>
+  }
+
+  <!-- ============ Écran 5 : navigation guidée ============ -->
+  @if (view() === 'nav') {
+    @if (navDone(); as d) {
+      <div class="nav-done">
+        <span class="nd-ico"><ww-icon name="flag" [size]="34" /></span>
+        <h1>Vous êtes arrivé</h1>
+        <p>{{ d.minutes }} min de marche @if (!plan()?.night) { · {{ d.shade }} % du trajet à l’ombre }</p>
+        <button type="button" class="cta" (click)="stopNav()">Terminer</button>
+      </div>
+    } @else if (nav(); as n) {
+      <div class="nav-top" [class.rain]="isRain()">
+        <span class="nav-arrow">
+          @if (n.next?.manoeuvre === 'arrive') {
+            <ww-icon name="flag" [size]="40" />
+          } @else {
+            <span class="rot" [style.transform]="'rotate(' + manoeuvreAngle(n.next?.manoeuvre) + 'deg)'"><ww-icon name="arrow" [size]="42" [stroke]="2.6" /></span>
+          }
+        </span>
+        <span class="nav-instr">
+          <b>{{ n.next?.manoeuvre === 'arrive' ? 'Arrivée' : 'Dans ' + fmtDistance(n.distToNext) }}</b>
+          <span>{{ n.next?.text }}</span>
+        </span>
+      </div>
+      @if (n.offRoute) {
+        <div class="nav-off">
+          <span>Vous vous éloignez du trajet ({{ fmtDistance(n.distToRoute) }})</span>
+          <button type="button" (click)="recalcFromHere()">Recalculer</button>
+        </div>
+      }
+      <div class="nav-bottom">
+        <div class="nav-stats">
+          <span><b>{{ minutes(n.remaining / 1.25) }} min</b><small>restantes</small></span>
+          <span><b>{{ fmtDistance(n.remaining) }}</b><small>à parcourir</small></span>
+          <span><b>{{ navEta() }}</b><small>arrivée</small></span>
+        </div>
+        @if (!isRain() && !plan()?.night && navShadeAhead() !== null) {
+          <div class="nav-shade" [class.low]="navShadeAhead()! < 30">
+            <ww-icon name="tree" [size]="20" /> 200 prochains mètres : {{ navShadeAhead() }} % à l’ombre
+          </div>
+        }
+        <div class="nav-actions">
+          <button type="button" class="chip demo" [class.on]="demoActive()" (click)="demoOpen.set(true)">🎬 {{ demoLabel() }}</button>
+          <button type="button" class="cta stop" (click)="stopNav()"><ww-icon name="close" [size]="22" /> Arrêter</button>
+        </div>
+      </div>
+    }
+  }
+
+  <!-- ============ Menu Démo : simulations pour la présentation ============ -->
+  @if (demoOpen()) {
+    <div class="demo-sheet" role="dialog" aria-label="Mode démo">
+      <div class="ds-head">
+        <span>🎬</span>
+        <b>Mode démo</b>
+        <button type="button" class="round-btn small" aria-label="Fermer" (click)="demoOpen.set(false)"><ww-icon name="close" [size]="20" /></button>
+      </div>
+      <p class="ds-sub">Options de présentation : elles simulent des situations. Un utilisateur réel ne les voit pas.</p>
+
+      <h3>Météo</h3>
+      <div class="seg">
+        <button type="button" [class.on]="mode() === 'normal'" (click)="setDemoMode('normal')">Réelle</button>
+        <button type="button" class="rain" [class.on]="mode() === 'pluie'" (click)="setDemoMode('pluie')">Pluie</button>
+        <button type="button" class="heat" [class.on]="mode() === 'canicule'" (click)="setDemoMode('canicule')">Canicule</button>
+      </div>
+      <small class="ds-hint">Pluie : zones inondées évitées · Canicule : ombre et points d’eau privilégiés.</small>
+
+      <h3>Navigation</h3>
+      <button type="button" class="ds-toggle" [class.on]="demoWalk()" (click)="toggleDemoWalk()">
+        <span class="txt"><b>Marche simulée</b><small>La position avance seule le long du trajet (sans GPS).</small></span>
+        <span class="sw"><i></i></span>
+      </button>
+
+      @if (hasExamples()) {
+        <p class="ds-note">Les points et zones marqués « EXEMPLE » sont des données fictives de démonstration.</p>
+      }
+      <button type="button" class="cta" (click)="demoOpen.set(false)">OK</button>
     </div>
   }
 

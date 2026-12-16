@@ -20,15 +20,17 @@ import { ReportSheetComponent } from './report-sheet.component';
 import { PrefsService } from '../../core/prefs.service';
 import { Mode, WeatherService } from '../../core/weather.service';
 import {
-  Candidate, Evaluated, ItineraryService, LL, Plan, dateAt, haversine, pointAt, distToPolyline,
+  Candidate, Ctx, Evaluated, ItineraryService, LL, Plan, dateAt, haversine, pointAt, distToPolyline,
 } from '../../core/itinerary.service';
+import { RouteTracker, fmtDistance, stepsFromGeometry } from '../../core/navigation';
+import type { Manoeuvre, NavState } from '../../core/navigation';
 import { OmbreService } from '../../core/ombre.service';
 import { ALTITUDE_MIN, soleil } from '../../core/ombre';
 import * as SunCalc from 'suncalc';
 
 type LayerKey = 'eau' | 'signalements' | 'ombre';
 type DraftKind = 'eau' | 'banc' | 'abri' | 'ombre';
-type View = 'map' | 'search' | 'routes';
+type View = 'map' | 'search' | 'routes' | 'nav';
 type Tone = 'blue' | 'amber' | 'red' | 'dark';
 type HourChoice = 'now' | 'p2' | 'p4' | 'other';
 interface Dest { name: string; lat: number; lng: number; }
@@ -187,7 +189,7 @@ export class CartePage implements OnInit, OnDestroy {
   /** Heure actuelle en heures décimales (13,2 = 13 h 12). */
   private nowFrac = computed(() => this.now().getHours() + this.now().getMinutes() / 60);
   private clock = setInterval(() => this.now.set(new Date()), 60_000);
-  mapWeather = computed(() => this.weather.at(this.now().getHours(), 'normal'));
+  mapWeather = computed(() => this.weather.at(this.now().getHours(), this.mode()));
   mapWeatherText = computed(() => {
     const w = this.mapWeather();
     return w.live ? `${w.temp} °C · UV ${w.uv} · ${this.weather.label(w)}` : 'Météo indisponible';
@@ -339,6 +341,7 @@ export class CartePage implements OnInit, OnDestroy {
   ngOnDestroy() {
     this.subs.unsubscribe();
     this.notifSub?.unsubscribe();
+    this.stopNavSources();
     clearTimeout(this.searchTimer);
     clearTimeout(this.toastTimer);
     clearInterval(this.clock);
@@ -395,7 +398,7 @@ export class CartePage implements OnInit, OnDestroy {
   /** En mode itinéraires, les couches de la carte principale sont masquées. */
   private applyLayers() {
     (Object.keys(this.layers) as LayerKey[]).forEach((k) => {
-      const want = this.show()[k] && this.view() !== 'routes';
+      const want = this.show()[k] && this.view() !== 'routes' && this.view() !== 'nav';
       const has = this.map.hasLayer(this.layers[k]);
       if (want && !has) this.layers[k].addTo(this.map);
       if (!want && has) this.map.removeLayer(this.layers[k]);
@@ -903,14 +906,21 @@ export class CartePage implements OnInit, OnDestroy {
     this.plan.set(null);
     this.routeNote.set('');
     this.userPicked = false;
-    this.mode.set('normal');
     this.syncMapMode();
     this.view.set('routes');
     this.applyLayers();
     this.loadingRoute.set(true);
     this.cancel();
 
-    this.origin = await this.getOrigin();
+    const o = await this.getOrigin();
+    if (!o) {
+      // Sans GPS ni départ choisi : on demande le point de départ au lieu d'en inventer un
+      this.loadingRoute.set(false);
+      this.showToast('Position non partagée : choisissez votre point de départ.');
+      this.openOriginSearch('routes');
+      return;
+    }
+    this.origin = o;
     this.fitPending = true;
     const res = await this.routing.fetchCandidates(this.origin, dest, this.lastZones);
     this.cands = res.cands;
@@ -920,7 +930,7 @@ export class CartePage implements OnInit, OnDestroy {
     this.recompute();
   }
 
-  private async getOrigin(): Promise<LL> {
+  private async getOrigin(): Promise<LL | null> {
     const custom = this.customOrigin();
     if (custom) { this.originName.set(custom.name); return { lat: custom.lat, lng: custom.lng }; }
     if (this.meLL) { this.originName.set('Ma position'); return { lat: this.meLL.lat, lng: this.meLL.lng }; }
@@ -931,9 +941,7 @@ export class CartePage implements OnInit, OnDestroy {
       this.originName.set('Ma position');
       return { lat: ll.lat, lng: ll.lng };
     } catch {
-      this.originName.set('Centre de la zone pilote');
-      const c = WALKWISE.pilotZone.center;
-      return { lat: c.lat, lng: c.lng };
+      return null; // position non partagée : on ne suppose pas un point de départ
     }
   }
 
@@ -985,9 +993,8 @@ export class CartePage implements OnInit, OnDestroy {
     this.draw();
   }
 
-  private recompute() {
-    if (!this.cands.length) return;
-    const plan = this.routing.choose(this.cands, {
+  private ctx(): Ctx {
+    return {
       zones: this.lastZones,
       points: this.lastPoints,
       floods: this.currentFloods(),
@@ -996,7 +1003,12 @@ export class CartePage implements OnInit, OnDestroy {
       date: dateAt(this.hour()),
       ombre: this.ombre.index(),
       cloud: this.wx().live ? this.wx().cloud : undefined,
-    });
+    };
+  }
+
+  private recompute() {
+    if (!this.cands.length) return;
+    const plan = this.routing.choose(this.cands, this.ctx());
     this.plan.set(plan);
     this.floodCount.set(this.currentFloods().length);
     if (!this.userPicked) {
@@ -1100,7 +1112,6 @@ export class CartePage implements OnInit, OnDestroy {
 
   backFromRoutes() {
     this.routeLayer.clearLayers();
-    this.mode.set('normal');
     this.syncMapMode();
     this.plan.set(null);
     this.cands = [];
@@ -1143,8 +1154,194 @@ export class CartePage implements OnInit, OnDestroy {
     for (const a of o.arbres) L.circle([a.lat, a.lng], { ...style, radius: a.r }).addTo(this.routeLayer);
   }
 
+  // ---------- Navigation guidée (écran 5) ----------
+  nav = signal<NavState | null>(null);
+  navRoute = signal<Evaluated | null>(null);
+  navDone = signal<{ minutes: number; shade: number } | null>(null);
+  private tracker?: RouteTracker;
+  private navProfile: { d: number; s: number }[] = [];
+  private navStartedAt = 0;
+  private navWatch: string | null = null;
+  private navSim: ReturnType<typeof setInterval> | null = null;
+  private navSimDist = 0;
+  private navLayer = L.layerGroup();
+  private navDoneLine?: L.Polyline;
+  private navMarker?: L.Marker;
+  /** Vitesse de la marche simulée (menu Démo) : un trajet d'1 km dure environ 2 min. */
+  static readonly SIM_VITESSE = 8; // m/s
+  /** Heure d'arrivée estimée, ex. « 13 h 42 ». */
+  navEta = computed(() => {
+    const n = this.nav();
+    if (!n) return '';
+    const t = new Date(this.now().getTime() + (n.remaining / 1.25) * 1000);
+    return `${t.getHours()} h ${String(t.getMinutes()).padStart(2, '0')}`;
+  });
+  /** Part d'ombre des 200 prochains mètres. */
+  navShadeAhead = computed(() => {
+    const n = this.nav();
+    if (!n || !this.navProfile.length) return null;
+    const pts = this.navProfile.filter((p) => p.d >= n.progress && p.d <= n.progress + 200);
+    if (!pts.length) return null;
+    return Math.round((pts.reduce((a, p) => a + p.s, 0) / pts.length) * 100);
+  });
+  /** Rotation de la flèche selon la manœuvre. */
+  manoeuvreAngle(m: Manoeuvre | undefined): number {
+    const a: Record<string, number> = {
+      straight: 0, depart: 0, 'slight-right': 45, right: 90, 'sharp-right': 135, uturn: 180,
+      'sharp-left': -135, left: -90, 'slight-left': -45, roundabout: 90,
+    };
+    return a[m ?? 'straight'] ?? 0;
+  }
+  readonly fmtDistance = fmtDistance;
+
   startNavigation() {
-    this.showToast('La navigation guidée arrive à la prochaine étape.');
+    const p = this.plan();
+    if (!p || !this.origin) return;
+    const route = this.selected() === 'short' ? p.short : p.best;
+    const steps = route.steps?.length ? route.steps : stepsFromGeometry(route.coords);
+    this.tracker = new RouteTracker(route.coords, steps);
+    this.navProfile = this.routing.shadeProfile(route, this.ctx());
+    this.navRoute.set(route);
+    this.navDone.set(null);
+    this.navStartedAt = Date.now();
+    this.view.set('nav');
+    this.applyLayers();
+    this.routeLayer.clearLayers();
+    this.meMarker?.remove(); // le point de navigation remplace le point « Ma position »
+    this.drawNav(route);
+    this.onNavPosition(route.coords[0]);
+    this.map.setView([route.coords[0].lat, route.coords[0].lng], 18);
+    if (this.demoWalk()) this.startSimWalk();
+    else void this.startGpsWatch();
+  }
+
+  private drawNav(route: Evaluated) {
+    this.navLayer.clearLayers().addTo(this.map);
+    const ll = route.coords.map((c) => [c.lat, c.lng] as [number, number]);
+    const color = this.isRain() ? '#2563EB' : '#16A34A';
+    L.polyline(ll, { color: '#fff', weight: 13, opacity: 0.95, interactive: false }).addTo(this.navLayer);
+    L.polyline(ll, { color, weight: 8, interactive: false }).addTo(this.navLayer);
+    this.navDoneLine = L.polyline([], { color: '#9CA3AF', weight: 8, interactive: false }).addTo(this.navLayer);
+    const end = route.coords[route.coords.length - 1];
+    L.marker([end.lat, end.lng], { icon: this.pin('pin', 'dark'), interactive: false }).addTo(this.navLayer);
+    this.navMarker = L.marker([route.coords[0].lat, route.coords[0].lng], {
+      interactive: false, zIndexOffset: 1000,
+      icon: L.divIcon({ className: '', html: '<div class="me-dot"></div>', iconSize: [56, 56], iconAnchor: [28, 28] }),
+    }).addTo(this.navLayer);
+  }
+
+  private onNavPosition(p: LL) {
+    if (!this.tracker) return;
+    const s = this.tracker.locate(p);
+    this.nav.set(s);
+    this.navMarker?.setLatLng([p.lat, p.lng]);
+    // Partie déjà parcourue en gris
+    const done: [number, number][] = [];
+    for (let i = 0; i < this.tracker.coords.length && this.tracker.cum[i] <= s.progress; i++) {
+      done.push([this.tracker.coords[i].lat, this.tracker.coords[i].lng]);
+    }
+    done.push([s.snapped.lat, s.snapped.lng]);
+    this.navDoneLine?.setLatLngs(done);
+    this.map.panTo([p.lat, p.lng], { animate: true, duration: 0.4 });
+    if (s.arrived) this.finishNavigation();
+  }
+
+  private startSimWalk() {
+    this.navSimDist = 0;
+    const pas = 0.5; // s
+    this.navSim = setInterval(() => {
+      if (!this.tracker) return;
+      this.navSimDist = Math.min(this.tracker.total, this.navSimDist + CartePage.SIM_VITESSE * pas);
+      this.onNavPosition(this.tracker.pointAt(this.navSimDist));
+    }, pas * 1000);
+  }
+
+  private async startGpsWatch() {
+    try {
+      this.navWatch = await Geolocation.watchPosition({ enableHighAccuracy: true, timeout: 15000, maximumAge: 2000 }, (pos, err) => {
+        if (err || !pos) return;
+        this.onNavPosition({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+      });
+    } catch (e) {
+      console.error(e);
+      this.showToast('Position indisponible : activez la localisation, ou la marche simulée (menu Démo).');
+    }
+  }
+
+  private stopNavSources() {
+    if (this.navSim) { clearInterval(this.navSim); this.navSim = null; }
+    if (this.navWatch) { void Geolocation.clearWatch({ id: this.navWatch }); this.navWatch = null; }
+  }
+
+  private finishNavigation() {
+    this.stopNavSources();
+    const r = this.navRoute();
+    this.navDone.set({
+      minutes: Math.max(1, Math.round((Date.now() - this.navStartedAt) / 60000)),
+      shade: r ? Math.round(r.shade * 100) : 0,
+    });
+  }
+
+  /** Recalcul depuis la position actuelle (quand on s'est éloigné du tracé). */
+  recalcFromHere() {
+    const n = this.nav();
+    const d = this.dest();
+    if (!n || !d) return;
+    const here = this.navMarker?.getLatLng();
+    this.stopNav(false);
+    if (here) { this.customOrigin.set(null); this.setMe(here, false); }
+    void this.startRoute(d);
+  }
+
+  stopNav(backToRoutes = true) {
+    this.stopNavSources();
+    this.navLayer.clearLayers();
+    this.navLayer.remove();
+    this.tracker = undefined;
+    this.nav.set(null);
+    this.navDone.set(null);
+    this.navRoute.set(null);
+    if (this.meLL) this.setMe(this.meLL, false);
+    if (backToRoutes) {
+      this.view.set('routes');
+      this.fitPending = true;
+      this.draw();
+    }
+  }
+
+  /** Simulation de marche activée pendant une navigation : on bascule de source sans recommencer. */
+  private syncNavSource() {
+    if (this.view() !== 'nav' || this.navDone() || !this.tracker) return;
+    this.stopNavSources();
+    if (this.demoWalk()) {
+      this.startSimWalk();
+      this.navSimDist = this.nav()?.progress ?? 0;
+    } else {
+      void this.startGpsWatch();
+    }
+  }
+
+  // ---------- Menu Démo (pour le jury : ce que l'utilisateur ne voit pas) ----------
+  demoOpen = signal(false);
+  demoWalk = signal(false);
+  /** Libellé du bouton : « Démo », ou « Démo · Pluie » quand une simulation est active. */
+  demoLabel = computed(() => {
+    const parts: string[] = [];
+    if (this.mode() === 'pluie') parts.push('Pluie');
+    if (this.mode() === 'canicule') parts.push('Canicule');
+    if (this.demoWalk()) parts.push('Marche simulée');
+    return parts.length ? `Démo · ${parts.join(' · ')}` : 'Démo';
+  });
+  demoActive = computed(() => this.mode() !== 'normal' || this.demoWalk());
+
+  setDemoMode(m: Mode) {
+    if (this.view() === 'routes') this.setMode(m);
+    else { this.mode.set(m); this.syncMapMode(); }
+  }
+
+  toggleDemoWalk() {
+    this.demoWalk.update((v) => !v);
+    this.syncNavSource();
   }
 
   private showToast(msg: string) {

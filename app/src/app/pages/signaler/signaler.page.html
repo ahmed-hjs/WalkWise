@@ -47,10 +47,15 @@
           <small>{{ posTitle() }}</small>
           <b>{{ place() }}</b>
         </span>
-        <button type="button" class="link" (click)="openAdjust()" [disabled]="locating()">Ajuster</button>
+        <span class="p-actions">
+          @if (posKind() !== 'gps') {
+            <button type="button" class="link" (click)="useMyPosition()" [disabled]="locating()">{{ locating() ? 'Localisation…' : 'Ma position' }}</button>
+          }
+          <button type="button" class="link" (click)="openAdjust()" [disabled]="locating()">{{ pos() ? 'Ajuster' : 'Choisir' }}</button>
+        </span>
       </div>
-      @if (posKind() === 'fallback') {
-        <p class="hint">Position indisponible (GPS ou autorisation) : touchez « Ajuster » pour placer le signalement.</p>
+      @if (posKind() === 'none' && !locating()) {
+        <p class="hint">Position non partagée : touchez « Ma position » après avoir autorisé la localisation, ou « Choisir » pour placer le signalement sur la carte.</p>
       }
       @if (outsideZone()) {
         <p class="hint">Cette position est hors de la zone pilote (Technopôle d’El Ghazala) : peu de monde la verra.</p>
@@ -58,6 +63,19 @@
 
       <!-- capture : ouvre directement l'appareil photo (pas la galerie) sur téléphone -->
       <input #fileEl class="file" type="file" accept="image/jpeg" capture="environment" (change)="onFile($event)" />
+      @if (photoFar(); as f) {
+        <section class="far" role="alert">
+          <b>
+            @if (f.d !== null) { La photo a été prise à {{ f.d }} m du lieu du signalement. }
+            @else { La photo indique où elle a été prise. }
+          </b>
+          <small>Le signalement est peut-être mal placé : la photo doit être prise à moins de 150 m.</small>
+          <span class="far-actions">
+            <button type="button" class="mini primary" (click)="usePhotoLocation()">Placer le signalement à l’endroit de la photo</button>
+            <button type="button" class="mini" (click)="removePhoto()">Reprendre la photo</button>
+          </span>
+        </section>
+      }
       @if (retake()) {
         <section class="retake" role="alert">
           <b>Pouvez-vous reprendre la photo ?</b>

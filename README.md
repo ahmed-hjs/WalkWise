@@ -338,6 +338,12 @@ Un signalement n'est publié qu'après passage par le **serveur de vérification
 - Démarrage local : clé Gemini dans `verif/.dev.vars`, puis `docker compose up firebase verif`. Tablette en USB : `adb reverse tcp:8787 tcp:8787`.
 - Détails, limites et mise en ligne : [verif/README.md](verif/README.md).
 
+## 10 quinquies. Navigation guidée et menu Démo
+
+- **Navigation guidée** (écran 5) : « Démarrer la navigation » suit la position (GPS) le long du tracé choisi : instruction suivante (« Dans 120 m · Tournez à droite sur … », fournie en français par OpenRouteService, ou déduite du tracé s'il est estimé), temps et distance restants, heure d'arrivée, part d'ombre des 200 prochains mètres, alerte si l'on s'éloigne de plus de 40 m (« Recalculer »), écran d'arrivée. Logique dans `core/navigation.ts` (testée).
+- **Menu « 🎬 Démo »** (carte, itinéraires, navigation) : regroupe ce qui sert à la présentation et que l'utilisateur réel ne voit pas : météo simulée (Pluie, Canicule) et **marche simulée** (la position avance seule le long du trajet, sans GPS). Le bouton affiche la simulation active (« Démo · Pluie »).
+- Sans GPS, aucune position n'est supposée : la page Signalement demande « Ma position » ou « Choisir » sur la carte, et le comparateur demande le point de départ.
+
 ## 11. Prochaines étapes
 
 1. ~~Itinéraires rapide / confortable avec OpenRouteService et calcul du score d'ombre~~ : fait (section 10 ter). Reste à générer `batiments.json` et à valider l'ombre sur le terrain (10 points × 3 heures, ≥ 80 % de concordance).

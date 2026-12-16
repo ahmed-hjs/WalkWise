@@ -2,10 +2,16 @@ import { Injectable } from '@angular/core';
 import { WALKWISE } from './walkwise.config';
 import { PointEauRepos, Signalement, ZoneOmbre } from './models';
 import { Mode } from './weather.service';
+import { stepsFromOrs } from './navigation';
+import type { OrsStep, Step } from './navigation';
 import { ALTITUDE_MIN, IndexOmbre, soleil } from './ombre';
 
 export interface LL { lat: number; lng: number; }
-export interface Candidate { id: string; coords: LL[]; distance: number; duration: number; }
+export interface Candidate {
+  id: string; coords: LL[]; distance: number; duration: number;
+  /** Instructions pas à pas (OpenRouteService, en français) ; absentes pour les tracés estimés. */
+  steps?: Step[];
+}
 export interface Evaluated extends Candidate {
   shade: number;    // part du trajet à l'ombre, 0-1
   score: number;    // score de confort sur 10
@@ -185,7 +191,9 @@ export class ItineraryService {
   private async ors(coords: LL[], alternatives: boolean, preference?: 'shortest' | 'recommended'): Promise<Candidate[]> {
     const body: Record<string, unknown> = {
       coordinates: coords.map((c) => [c.lng, c.lat]),
-      instructions: false,
+      instructions: true,   // pour la navigation guidée
+      language: 'fr',
+      units: 'm',
     };
     if (preference) body['preference'] = preference;
     if (alternatives) body['alternative_routes'] = { target_count: 3, weight_factor: 1.8, share_factor: 0.6 };
@@ -196,13 +204,17 @@ export class ItineraryService {
     });
     if (!res.ok) throw new Error('ORS ' + res.status);
     const data = (await res.json()) as {
-      features: { geometry: { coordinates: [number, number][] }; properties: { summary: { distance: number; duration: number } } }[];
+      features: {
+        geometry: { coordinates: [number, number][] };
+        properties: { summary: { distance: number; duration: number }; segments?: { steps: OrsStep[] }[] };
+      }[];
     };
     return data.features.map((f, i) => ({
       id: `ors-${alternatives ? 'a' : 'v'}${i}-${Math.round(f.properties.summary.distance)}`,
       coords: f.geometry.coordinates.map(([lng, lat]) => ({ lat, lng })),
       distance: f.properties.summary.distance,
       duration: f.properties.summary.duration,
+      steps: f.properties.segments ? stepsFromOrs(f.properties.segments) : undefined,
     }));
   }
 
@@ -226,32 +238,44 @@ export class ItineraryService {
 
   // ---------- 2. Évaluation et choix ----------
 
-  evaluate(c: Candidate, ctx: Ctx): Evaluated {
+  /**
+   * Ombre le long du tracé, point par point (tous les 8 m) : d = distance depuis le départ (m), s = 0 à 1.
+   * Sert au score (moyenne) et à la navigation guidée (ombre du prochain tronçon).
+   */
+  shadeProfile(c: Candidate, ctx: Ctx): { d: number; s: number; known: boolean }[] {
     const pts = sample(c.coords, 8);
     const idx = ctx.ombre && !ctx.ombre.vide ? ctx.ombre : null;
     // Position du soleil (SunCalc, local) calculée une fois par tracé : elle varie très peu sur 1 à 2 km
     const sun = soleil(ctx.date ?? dateAt(ctx.hour), pts[0].lat, pts[0].lng);
     const night = sun.altitude < ALTITUDE_MIN;
     const ambient = ambientShade(ctx.hour % 24);
-    let sum = 0;
-    let known = 0;
-    for (const p of pts) {
+    const out: { d: number; s: number; known: boolean }[] = [];
+    let d = 0;
+    pts.forEach((p, i) => {
+      if (i > 0) d += haversine(pts[i - 1], p);
+      if (night) { out.push({ d, s: 1, known: false }); return; } // pas de soleil : rien à éviter
       let s = 0;
-      if (night) { sum += 1; continue; } // pas de soleil : rien à éviter
       // Zones d'ombre manuelles (mode admin) : arbres, auvents, arcades absents d'OSM
       for (const z of ctx.zones) {
         if (haversine(p, z) <= z.rayon) s = Math.max(s, z.score / 100);
       }
+      let known = false;
       if (idx && idx.couvert(p)) {
         s = Math.max(s, idx.niveau(p, sun)); // bâtiments et arbres connus autour : calcul réel
-        known++;
+        known = true;
       } else {
         s = Math.max(s, ambient);            // aucun bâtiment connu à moins de 60 m : estimation horaire
       }
-      sum += s;
-    }
-    const shade = pts.length ? sum / pts.length : 0;
-    const calc = pts.length && !night ? known / pts.length : 0;
+      out.push({ d, s, known });
+    });
+    return out;
+  }
+
+  evaluate(c: Candidate, ctx: Ctx): Evaluated {
+    const prof = this.shadeProfile(c, ctx);
+    const night = soleil(ctx.date ?? dateAt(ctx.hour), c.coords[0].lat, c.coords[0].lng).altitude < ALTITUDE_MIN;
+    const shade = prof.length ? prof.reduce((a, p) => a + p.s, 0) / prof.length : 0;
+    const calc = prof.length && !night ? prof.filter((p) => p.known).length / prof.length : 0;
     const flooded = ctx.floods.filter((f) => distToPolyline(f, c.coords) <= 30).length;
     const water = ctx.points.filter((p) => p.type === 'eau' && distToPolyline(p, c.coords) <= 50).length;
     return { ...c, shade, score: Math.round(shade * 100) / 10, flooded, water, calc, night };
