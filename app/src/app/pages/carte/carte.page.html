@@ -40,9 +40,46 @@
         </button>
         @if (isAdmin()) {
           <button type="button" class="chip admin" (click)="startAdd()">🛠 Ajouter</button>
+          @if (notifs().length) {
+            <button type="button" class="chip notif" (click)="notifsOpen.set(true)">🔔 {{ notifs().length }} nouveau{{ notifs().length > 1 ? 'x' : '' }}</button>
+          }
         }
       </div>
     </div>
+
+    <!-- Admin : signalements publiés récemment (vérifiés par le serveur), suppression manuelle possible -->
+    @if (notifsOpen()) {
+      <div class="notif-sheet" role="dialog" aria-label="Nouveaux signalements">
+        <div class="ns-head">
+          <b>Nouveaux signalements</b>
+          <button type="button" class="ns-link" (click)="notifAllSeen()">Tout marquer vu</button>
+          <button type="button" class="round-btn small" aria-label="Fermer" (click)="notifsOpen.set(false)"><ww-icon name="close" [size]="20" /></button>
+        </div>
+        <div class="ns-list">
+          @for (n of notifs(); track n.id) {
+            <div class="ns-item">
+              <div class="ns-top">
+                <span class="ns-type"><ww-icon [name]="reportUi[n.type].icon" [size]="20" /> {{ reportUi[n.type].label }}</span>
+                <small>{{ agoText(n) }}</small>
+              </div>
+              <span class="ns-verdict" [class]="'v-' + n.verdict">{{ verdictLabel[n.verdict] || n.verdict }}</span>
+              @if (n.raison) { <p class="ns-raison">« {{ n.raison }} »</p> }
+              <small class="ns-meta">
+                {{ n.auteur || 'Utilisateur' }} · photo à {{ n.distance ?? '?' }} m du lieu
+                ({{ n.source === 'exif' ? 'GPS de la photo' : 'position du téléphone' }})
+              </small>
+              <div class="ns-actions">
+                <button type="button" class="mini" (click)="notifSee(n)">Voir</button>
+                <button type="button" class="mini" (click)="notifSeen(n)">OK</button>
+                <button type="button" class="mini danger" [disabled]="notifBusy() === n.id" (click)="notifDelete(n)">
+                  <ww-icon name="trash" [size]="18" /> {{ notifBusy() === n.id ? 'Suppression…' : 'Supprimer' }}
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    }
 
     @if (adminMode() !== 'form' && !selectedReport()) {
       @if (hasExamples()) {
@@ -240,19 +277,19 @@
           </div>
         }
         <div class="hour-row">
-          <b>Heure de départ</b>
+          <b>Départ à <span class="hour-val">{{ hourLabel(hour(), true) }}</span></b>
           @if (headScore()) {
             <span class="shade-chip"><ww-icon name="tree" [size]="18" /> Ombre {{ headScore() }}/10</span>
           }
         </div>
         <ion-range
           class="hour-range"
-          [min]="rangeMin()"
-          [max]="rangeMax()"
+          [min]="0"
+          [max]="600"
           [step]="1"
-          [snaps]="true"
-          [ticks]="true"
-          [value]="hour()"
+          [pin]="true"
+          [pinFormatter]="pinFmt"
+          [value]="sliderMin()"
           (ionInput)="onHour($event)"
         ></ion-range>
         <div class="hour-labels"><span>{{ hourLabel(rangeMin()) }}</span><span>{{ hourLabel(rangeMid()) }}</span><span>{{ hourLabel(rangeMax()) }}</span></div>

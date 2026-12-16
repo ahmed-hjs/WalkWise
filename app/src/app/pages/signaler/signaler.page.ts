@@ -7,7 +7,7 @@ import { AuthService } from '../../core/auth.service';
 import { haversine } from '../../core/itinerary.service';
 import { ReportType, Signalement } from '../../core/models';
 import {
-  REPORT_TYPES, REPORT_UI, ReportService, placeName, photoErrorText, prepareReportPhoto,
+  PhotoMeta, REPORT_TYPES, REPORT_UI, ReportService, lirePhotoMeta, placeName, photoErrorText, prepareReportPhoto,
 } from '../../core/report.service';
 import { WALKWISE } from '../../core/walkwise.config';
 import { WwIconComponent } from '../../core/ww-icon.component';
@@ -15,7 +15,7 @@ import { WwIconComponent } from '../../core/ww-icon.component';
 type Step = 'form' | 'done';
 type PosKind = 'gps' | 'manual' | 'fallback';
 interface LL { lat: number; lng: number; }
-interface Done { id: string; code: string; type: ReportType; place: string; at: LL; }
+interface Done { id: string; code: string; type: ReportType; place: string; at: LL; verif: string; restant?: number; }
 
 /**
  * Onglet « Signalement » : écran 6 du prototype (formulaire en 2 clics) puis écran 7 (confirmation).
@@ -56,10 +56,13 @@ export class SignalerPage implements OnDestroy {
     return haversine(p, z.center) > z.radiusMeters + 500;
   });
 
-  // Photo
+  // Photo (obligatoire, prise sur place) et ses métadonnées
   photo = signal<string | null>(null);
+  private photoMeta: PhotoMeta | null = null;
   photoBusy = signal(false);
   photoError = signal('');
+  /** Message de l'IA quand elle demande une nouvelle photo. */
+  retake = signal('');
 
   // Envoi
   submitting = signal(false);
@@ -72,7 +75,7 @@ export class SignalerPage implements OnDestroy {
   adjusting = signal(false);
   private adjMap?: L.Map;
 
-  canSubmit = computed(() => !!this.type() && !!this.pos() && !this.submitting() && !this.photoBusy());
+  canSubmit = computed(() => !!this.type() && !!this.pos() && !!this.photo() && !this.submitting() && !this.photoBusy());
 
   ionViewWillEnter() {
     if (this.step() === 'form' && this.posKind() !== 'manual') void this.locate();
@@ -144,24 +147,46 @@ export class SignalerPage implements OnDestroy {
   }
 
   // ---------- Photo ----------
+  /**
+   * Photo prise avec l'appareil photo (attribut capture) : on lit d'abord ses métadonnées dans le fichier
+   * original (date, GPS), on relève la position du téléphone au même moment, puis on la réduit pour l'envoi.
+   */
   async onFile(ev: Event) {
     const input = ev.target as HTMLInputElement;
     const file = input.files?.[0];
-    input.value = ''; // permet de rechoisir le même fichier
+    input.value = ''; // permet de reprendre une photo
     if (!file) return;
     this.photoBusy.set(true);
     this.photoError.set('');
+    this.error.set('');
     try {
-      this.photo.set(await prepareReportPhoto(file));
+      const [exif, appareil, data] = await Promise.all([
+        lirePhotoMeta(file),
+        this.positionAppareil(),
+        prepareReportPhoto(file),
+      ]);
+      this.photoMeta = { exif, appareil };
+      this.photo.set(data);
     } catch (e) {
+      this.photoMeta = null;
       this.photoError.set(photoErrorText(e));
     } finally {
       this.photoBusy.set(false);
     }
   }
 
+  private async positionAppareil(): Promise<PhotoMeta['appareil']> {
+    try {
+      const p = await Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
+      return { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, t: new Date(p.timestamp).toISOString() };
+    } catch {
+      return {};
+    }
+  }
+
   removePhoto() {
     this.photo.set(null);
+    this.photoMeta = null;
     this.photoError.set('');
   }
 
@@ -180,9 +205,24 @@ export class SignalerPage implements OnDestroy {
           return;
         }
       }
-      const res = await this.reports.create({ type, lat: pos.lat, lng: pos.lng, photo: this.photo() });
-      this.done.set({ id: res.id, code: res.code, type, place: this.place(), at: pos });
-      this.step.set('done');
+      const photo = this.photo();
+      if (!photo || !this.photoMeta) {
+        this.photoError.set('Prenez une photo du problème, sur place.');
+        return;
+      }
+      const res = await this.reports.create({ type, lat: pos.lat, lng: pos.lng, photo, meta: this.photoMeta });
+      if (res.statut === 'publie') {
+        this.retake.set('');
+        this.done.set({ id: res.id, code: res.code, type, place: this.place(), at: pos, verif: res.verif.statut, restant: res.restant });
+        this.step.set('done');
+      } else if (res.statut === 'reprendre') {
+        // L'IA hésite : nouvelle photo demandée (à la 2e hésitation, le serveur publie quand même)
+        this.removePhoto();
+        this.retake.set(res.raison);
+      } else {
+        if (res.etape) this.removePhoto();
+        this.error.set(res.raison);
+      }
     } catch (e) {
       console.error(e);
       this.error.set(this.reports.errorText(e));
@@ -242,7 +282,9 @@ export class SignalerPage implements OnDestroy {
     this.step.set('form');
     this.type.set(null);
     this.photo.set(null);
+    this.photoMeta = null;
     this.photoError.set('');
+    this.retake.set('');
     this.error.set('');
     this.dup.set(null);
     this.dupDismissed = false;

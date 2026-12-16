@@ -88,6 +88,12 @@ export class AuthService {
     if (u) await this.run(() => sendEmailVerification(u));
   }
 
+  /** Jeton d'identité Firebase, envoyé au serveur de vérification des signalements. */
+  async idToken(): Promise<string | null> {
+    const u = this.auth.currentUser;
+    return u ? u.getIdToken() : null;
+  }
+
   /** Après avoir cliqué sur le lien de vérification : recharge l'utilisateur et son jeton. */
   async refresh() {
     const u = this.auth.currentUser;

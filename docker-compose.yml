@@ -32,6 +32,22 @@ services:
     tty: true
     stdin_open: true
 
+  # Serveur de vérification des signalements (métadonnées + IA Gemini), http://localhost:8787
+  # Clé Gemini dans verif/.dev.vars (voir verif/.dev.vars.example).
+  verif:
+    build: .
+    working_dir: /workspace/verif
+    volumes:
+      - .:/workspace
+    ports:
+      - "8787:8787"
+    depends_on:
+      - firebase
+    environment:
+      - WRANGLER_SEND_METRICS=false
+    command: ["sh", "-c", "npm install --no-audit --no-fund && npx wrangler dev --ip 0.0.0.0 --port 8787"]
+    tty: true
+    stdin_open: true
 
 volumes:
   firebase-cache:

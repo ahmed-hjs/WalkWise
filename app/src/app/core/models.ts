@@ -7,6 +7,7 @@ export const COLLECTIONS = {
   zonesOmbre: 'zones_ombre',
   users: 'users',
   admins: 'admins',
+  notificationsAdmin: 'notifications_admin', // écrites par le serveur de vérification à chaque publication
 } as const;
 
 export type ReportType = 'ombre' | 'boue' | 'inondation' | 'trottoir';
@@ -26,6 +27,33 @@ export interface Signalement {
   confirmations?: number; // compteurs tenus à jour avec chaque vote (voir firestore.rules)
   infirmations?: number;
   lastConfirmedAt?: Timestamp;
+  /** Résultat du serveur de vérification (métadonnées de la photo + IA). */
+  verif?: VerifInfo;
+}
+
+export type VerifStatut = 'conforme' | 'incertain' | 'non_verifie';
+export interface VerifInfo {
+  statut: VerifStatut;
+  raison?: string;
+  source?: 'exif' | 'appareil'; // lieu de la photo : GPS de la photo ou position du téléphone à la prise
+  distance?: number;            // m entre le lieu de la photo et le lieu signalé
+}
+
+/** Notification à l'admin : un signalement vient d'être publié (il peut le supprimer). */
+export interface NotifAdmin {
+  id?: string;
+  reportId: string;
+  type: ReportType;
+  lat: number;
+  lng: number;
+  authorId: string;
+  auteur?: string;
+  createdAt: Timestamp;
+  vue: boolean;
+  verdict: VerifStatut;
+  raison?: string;
+  source?: string;
+  distance?: number;
 }
 
 /** Durée de validité d'un signalement, renouvelée à chaque confirmation. */

@@ -56,18 +56,25 @@
         <p class="hint">Cette position est hors de la zone pilote (Technopôle d’El Ghazala) : peu de monde la verra.</p>
       }
 
-      <input #fileEl class="file" type="file" accept="image/jpeg,image/png" (change)="onFile($event)" />
+      <!-- capture : ouvre directement l'appareil photo (pas la galerie) sur téléphone -->
+      <input #fileEl class="file" type="file" accept="image/jpeg" capture="environment" (change)="onFile($event)" />
+      @if (retake()) {
+        <section class="retake" role="alert">
+          <b>Pouvez-vous reprendre la photo ?</b>
+          <small>{{ retake() }} Rapprochez-vous et cadrez bien le problème, avec assez de lumière.</small>
+        </section>
+      }
       @if (photo(); as ph) {
         <div class="photo-prev">
           <img [src]="ph" alt="Photo du signalement" />
-          <span class="pp-txt"><b>Photo ajoutée</b><small>Réduite pour l’envoi</small></span>
+          <span class="pp-txt"><b>Photo prise</b><small>Vérifiée à l’envoi (lieu, heure, contenu)</small></span>
           <button type="button" class="round-btn small" aria-label="Retirer la photo" (click)="removePhoto()"><ww-icon name="trash" [size]="20" /></button>
         </div>
       } @else {
         <button type="button" class="photo" [disabled]="photoBusy()" (click)="fileEl.click()">
           <ww-icon name="camera" [size]="34" />
-          <b>{{ photoBusy() ? 'Traitement de la photo…' : 'Ajouter une photo' }}</b>
-          <small>Optionnel · JPG ou PNG, 5 Mo max</small>
+          <b>{{ photoBusy() ? 'Traitement de la photo…' : (retake() ? 'Reprendre la photo' : 'Prendre une photo') }}</b>
+          <small>Obligatoire · prise sur place · analysée par une IA (Google Gemini)</small>
         </button>
       }
       @if (photoError()) {
@@ -91,11 +98,13 @@
         }
         @if (!type()) {
           <p class="note">Choisissez d’abord ce qui se passe.</p>
+        } @else if (!photo()) {
+          <p class="note">Prenez une photo du problème pour valider.</p>
         } @else {
           <p class="note">Votre signalement reste visible 24 h pour la communauté.</p>
         }
         <button type="button" class="cta" [disabled]="!canSubmit()" (click)="submit()">
-          <ww-icon name="check" [size]="26" [stroke]="2.6" /> {{ submitting() ? 'Envoi…' : 'Valider le signalement' }}
+          <ww-icon name="check" [size]="26" [stroke]="2.6" /> {{ submitting() ? 'Vérification de la photo…' : 'Valider le signalement' }}
         </button>
       </div>
     </div>
@@ -128,7 +137,13 @@
             <span class="r-code">{{ d.code }}</span>
           </div>
           <div class="r-line"><ww-icon name="pin" [size]="22" /> {{ d.place }}</div>
-          <div class="r-line"><i class="dot"></i> Statut · Reçu à l'instant</div>
+          <div class="r-line"><i class="dot"></i> Statut · Publié à l'instant</div>
+          <div class="r-line">
+            <ww-icon name="check" [size]="22" />
+            @if (d.verif === 'conforme') { Photo vérifiée (lieu, heure et contenu) }
+            @else if (d.verif === 'incertain') { Lieu et heure vérifiés · photo à confirmer par la communauté }
+            @else { Lieu et heure vérifiés · analyse de la photo indisponible }
+          </div>
         </section>
 
         <div class="foot">

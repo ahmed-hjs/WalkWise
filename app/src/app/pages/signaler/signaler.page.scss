@@ -137,3 +137,11 @@ h2 { margin: 22px 0 12px; font-size: 20px; font-weight: 800; color: var(--ww-ink
   .r-line { display: flex; align-items: center; gap: 10px; font-size: 19px; color: var(--ww-ink); ww-icon { color: var(--ww-muted); } }
   .dot { width: 14px; height: 14px; margin: 0 4px; border-radius: 50%; background: var(--ww-sun); }
 }
+
+// L'IA demande une nouvelle photo
+.retake {
+  display: flex; flex-direction: column; gap: 4px; margin: 12px 0 0; padding: 12px 14px;
+  border-radius: 16px; background: var(--ww-sun-soft); color: var(--ww-sun-ink);
+  b { font-size: 16px; }
+  small { font-size: 14px; line-height: 1.35; }
+}

@@ -10,3 +10,6 @@ ui-debug.log
 .env
 data/osm/osm-brut.json
 data/osm/overture-batiments.geojson
+verif/.dev.vars
+verif/node_modules/
+verif/.wrangler/

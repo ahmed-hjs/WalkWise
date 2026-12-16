@@ -330,6 +330,14 @@ L'écran des itinéraires indique la source : « Ombre calculée à 15 h : bâti
 
 Limites (à annoncer) : hauteur constante par bâtiment, relief ignoré, arbres approximés, ombre supposée fixe pendant le trajet. Les zones d'ombre manuelles (mode admin) complètent ce qu'OSM ne contient pas (auvents, arcades, arbres non cartographiés).
 
+## 10 quater. Vérification des signalements (photo en direct, métadonnées, IA)
+
+Un signalement n'est publié qu'après passage par le **serveur de vérification** (`verif/`, Cloudflare Worker gratuit) : identité, limite de 5 par jour, métadonnées de la photo (prise il y a moins de 15 min, à moins de 150 m) et contenu analysé par **Google Gemini** (offre gratuite). Si l'IA hésite, l'app demande une nouvelle photo ; à la 2e hésitation, le signalement est publié. Chaque publication crée une notification pour l'admin, qui peut supprimer le signalement.
+
+- La photo est **obligatoire** et prise avec l'appareil photo (attribut `capture` : pas de galerie sur téléphone).
+- Démarrage local : clé Gemini dans `verif/.dev.vars`, puis `docker compose up firebase verif`. Tablette en USB : `adb reverse tcp:8787 tcp:8787`.
+- Détails, limites et mise en ligne : [verif/README.md](verif/README.md).
+
 ## 11. Prochaines étapes
 
 1. ~~Itinéraires rapide / confortable avec OpenRouteService et calcul du score d'ombre~~ : fait (section 10 ter). Reste à générer `batiments.json` et à valider l'ombre sur le terrain (10 points × 3 heures, ≥ 80 % de concordance).

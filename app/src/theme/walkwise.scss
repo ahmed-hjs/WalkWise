@@ -126,10 +126,11 @@ ion-tab-button {
 .map.mode-pluie .leaflet-tile-pane { filter: hue-rotate(185deg) saturate(1.6) brightness(0.93); }
 .map.mode-canicule .leaflet-tile-pane { filter: sepia(0.35) saturate(1.1) brightness(0.98); }
 /* Nuit (du coucher au lever du soleil) : fond sombre bleuté, combinable avec la pluie */
-.map.mode-nuit { background: #0B1220; }
-.map.mode-nuit .leaflet-tile-pane { filter: invert(1) hue-rotate(195deg) brightness(0.82) contrast(0.92) saturate(0.55); }
-.map.mode-nuit.mode-pluie .leaflet-tile-pane { filter: invert(1) hue-rotate(205deg) brightness(0.78) contrast(0.95) saturate(1.3); }
-.map.mode-nuit.mode-canicule .leaflet-tile-pane { filter: invert(1) hue-rotate(160deg) brightness(0.8) contrast(0.92) saturate(0.6); }
+/* Nuit, graduelle : --nuit (0 à 1) suit la hauteur du soleil. Les tuiles deviennent transparentes
+   sur un fond bleu nuit : la carte s'assombrit progressivement au crépuscule, sans saut. */
+.map { background-color: color-mix(in srgb, #0B1630 calc(var(--nuit, 0) * 100%), #E5E7EB); }
+.map .leaflet-tile-pane { opacity: calc(1 - 0.6 * var(--nuit, 0)); transition: opacity 0.4s linear; }
+.map:not(.mode-pluie):not(.mode-canicule) .leaflet-tile-pane { filter: saturate(calc(1 - 0.45 * var(--nuit, 0))); }
 
 /* Popups Leaflet */
 .leaflet-popup-content-wrapper { border-radius: 14px; }

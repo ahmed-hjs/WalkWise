@@ -12,7 +12,7 @@ import {
 import { Geolocation } from '@capacitor/geolocation';
 import { WALKWISE } from '../../core/walkwise.config';
 import { AuthService } from '../../core/auth.service';
-import { COLLECTIONS, PointEauRepos, ReportType, Signalement, ZoneOmbre } from '../../core/models';
+import { COLLECTIONS, NotifAdmin, PointEauRepos, ReportType, Signalement, ZoneOmbre } from '../../core/models';
 import { IconName, svg } from '../../core/icons';
 import { WwIconComponent } from '../../core/ww-icon.component';
 import { REPORT_UI, ReportService, isRemoved } from '../../core/report.service';
@@ -101,6 +101,64 @@ export class CartePage implements OnInit, OnDestroy {
   private selRing?: L.Marker;
   private pendingFocus: { id: string; lat: number; lng: number } | null = null;
 
+  // ---------- Admin : notifications des signalements publiés par le serveur de vérification ----------
+  readonly reportUi = REPORT_UI;
+  notifs = signal<NotifAdmin[]>([]);
+  notifsOpen = signal(false);
+  notifBusy = signal('');
+  private notifSub?: Subscription;
+  readonly verdictLabel: Record<string, string> = {
+    conforme: 'Photo vérifiée par l’IA', incertain: 'IA incertaine (2e photo)', non_verifie: 'Non analysée (IA indisponible)',
+  };
+
+  private watchNotifs(admin: boolean) {
+    this.notifSub?.unsubscribe();
+    this.notifSub = undefined;
+    if (!admin) { this.notifs.set([]); this.notifsOpen.set(false); return; }
+    this.notifSub = this.reportSvc.adminNotifs$().subscribe({
+      next: (l) => this.notifs.set([...l].sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0))),
+      error: (e) => console.error(e),
+    });
+  }
+
+  agoText(n: NotifAdmin): string {
+    const ms = Date.now() - (n.createdAt?.toMillis?.() ?? Date.now());
+    const min = Math.max(0, Math.round(ms / 60000));
+    return min < 1 ? 'à l’instant' : min < 60 ? `il y a ${min} min` : `il y a ${Math.round(min / 60)} h`;
+  }
+
+  async notifSee(n: NotifAdmin) {
+    this.notifsOpen.set(false);
+    void this.reportSvc.markSeen(n).catch((e) => console.error(e));
+    const hit = this.lastSignalements.find((r) => r.id === n.reportId);
+    if (hit) this.openReport(hit);
+    else this.map.flyTo([n.lat, n.lng], 18);
+  }
+
+  async notifSeen(n: NotifAdmin) {
+    try { await this.reportSvc.markSeen(n); } catch (e) { console.error(e); }
+  }
+
+  async notifDelete(n: NotifAdmin) {
+    if (this.notifBusy()) return;
+    this.notifBusy.set(n.id ?? 'x');
+    try {
+      await this.reportSvc.removeFromNotif(n);
+      if (this.selectedReport()?.id === n.reportId) this.closeReport();
+      this.showToast('Signalement supprimé');
+    } catch (e) {
+      console.error(e);
+      this.showToast('Suppression impossible : réessaie.');
+    } finally {
+      this.notifBusy.set('');
+    }
+  }
+
+  async notifAllSeen() {
+    await Promise.all(this.notifs().map((n) => this.reportSvc.markSeen(n).catch(() => undefined)));
+    this.notifsOpen.set(false);
+  }
+
   private map!: L.Map;
   private layers: Record<LayerKey, L.LayerGroup> = {
     eau: L.layerGroup(),
@@ -126,6 +184,8 @@ export class CartePage implements OnInit, OnDestroy {
   /** Heure actuelle, rafraîchie chaque minute (le curseur et le mode nuit en dépendent). */
   private now = signal(new Date());
   get nowHour(): number { return this.now().getHours(); }
+  /** Heure actuelle en heures décimales (13,2 = 13 h 12). */
+  private nowFrac = computed(() => this.now().getHours() + this.now().getMinutes() / 60);
   private clock = setInterval(() => this.now.set(new Date()), 60_000);
   mapWeather = computed(() => this.weather.at(this.now().getHours(), 'normal'));
   mapWeatherText = computed(() => {
@@ -143,13 +203,21 @@ export class CartePage implements OnInit, OnDestroy {
   hourChoice = signal<HourChoice>('now');
   /** Curseur : de l'heure actuelle à +10 h (une heure > 23 = le lendemain). */
   static readonly PLAGE = 10;
-  otherHours = computed(() => Array.from({ length: CartePage.PLAGE }, (_, i) => this.now().getHours() + i + 1));
+  otherHours = computed(() => Array.from({ length: CartePage.PLAGE }, (_, i) => this.nowFrac() + i + 1));
 
   // ---------- Comparateur d'itinéraires (écran 4) ----------
-  hour = signal(new Date().getHours());
-  rangeMin = computed(() => this.now().getHours());
-  rangeMax = computed(() => this.now().getHours() + CartePage.PLAGE);
-  rangeMid = computed(() => Math.round((this.rangeMin() + this.rangeMax()) / 2));
+  /** Heure de départ en heures décimales, à la minute près (peut dépasser 24 = demain). */
+  hour = signal(new Date().getHours() + new Date().getMinutes() / 60);
+  rangeMin = computed(() => this.nowFrac());
+  rangeMax = computed(() => this.nowFrac() + CartePage.PLAGE);
+  /** Position du curseur : minutes après maintenant (0 à 600, pas d'une minute). */
+  sliderMin = computed(() => Math.max(0, Math.min(CartePage.PLAGE * 60, Math.round((this.hour() - this.nowFrac()) * 60))));
+  /** Bulle affichée au-dessus du bouton pendant le glissement. */
+  pinFmt = (v: number) => {
+    const tot = Math.round((this.nowFrac() + v / 60) * 60);
+    return `${Math.floor(tot / 60) % 24}:${String(tot % 60).padStart(2, '0')}`;
+  };
+  rangeMid = computed(() => (this.rangeMin() + this.rangeMax()) / 2);
   mode = signal<Mode>('normal');
   dest = signal<Dest | null>(null);
   originName = signal('Ma position');
@@ -201,10 +269,12 @@ export class CartePage implements OnInit, OnDestroy {
   private draftCircle?: L.Circle;
 
   constructor() {
+    // Admin : suivre les nouveaux signalements publiés (notification + suppression manuelle)
+    effect(() => this.watchNotifs(this.isAdmin()));
     // Mode nuit : fond de carte sombre du coucher au lever du soleil (comme les modes Pluie et Canicule)
     effect(() => {
-      const night = this.nightMode();
-      this.mapEl?.nativeElement.classList.toggle('mode-nuit', night);
+      // Passage progressif : --nuit va de 0 (soleil à 6° au-dessus de l'horizon) à 1 (6° en dessous)
+      this.mapEl?.nativeElement.style.setProperty('--nuit', this.nightLevel().toFixed(3));
     });
     // Quand le statut admin change : réafficher les marqueurs (bouton « Supprimer ») et fermer l'éditeur
     effect(() => {
@@ -268,6 +338,7 @@ export class CartePage implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     this.subs.unsubscribe();
+    this.notifSub?.unsubscribe();
     clearTimeout(this.searchTimer);
     clearTimeout(this.toastTimer);
     clearInterval(this.clock);
@@ -294,7 +365,7 @@ export class CartePage implements OnInit, OnDestroy {
     pane.style.opacity = '0.3';
     pane.style.pointerEvents = 'none';
     this.shadowRenderer = L.canvas({ pane: 'ombres', padding: 0.5 });
-    el.classList.toggle('mode-nuit', this.nightMode());
+    el.style.setProperty('--nuit', this.nightLevel().toFixed(3));
 
     // Fond de carte OpenStreetMap (bâtiments et arbres du calcul d'ombre : mêmes données, licence ODbL)
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -608,8 +679,8 @@ export class CartePage implements OnInit, OnDestroy {
     this.closeReport();
     // Heure de départ restée dans le passé (page ouverte depuis longtemps) : on revient à « Maintenant »
     this.now.set(new Date());
-    if (this.hour() < this.nowHour || this.hour() > this.nowHour + CartePage.PLAGE) {
-      this.hour.set(this.nowHour);
+    if (this.hour() < this.nowFrac() - 1 / 60 || this.hour() > this.nowFrac() + CartePage.PLAGE) {
+      this.hour.set(this.nowFrac());
       this.hourChoice.set('now');
     }
     this.view.set('search');
@@ -776,18 +847,20 @@ export class CartePage implements OnInit, OnDestroy {
   chooseHour(choice: HourChoice) {
     this.now.set(new Date());
     this.hourChoice.set(choice);
-    if (choice === 'now') this.hour.set(this.nowHour);
-    else if (choice === 'p2') this.hour.set(this.nowHour + 2);
-    else if (choice === 'p4') this.hour.set(this.nowHour + 4);
+    if (choice === 'now') this.hour.set(this.nowFrac());
+    else if (choice === 'p2') this.hour.set(this.nowFrac() + 2);
+    else if (choice === 'p4') this.hour.set(this.nowFrac() + 4);
   }
 
   onOtherHour(ev: Event) {
     this.hour.set(Number((ev.target as HTMLSelectElement).value));
   }
 
-  /** « 15 h », ou « 3 h (demain) » au-delà de minuit. */
+  /** « 18 h 12 », ou « 3 h 05 (demain) » au-delà de minuit. */
   hourLabel(h: number, demain = false): string {
-    return `${h % 24} h${demain && h >= 24 ? ' (demain)' : ''}`;
+    const tot = Math.round(h * 60);
+    const hh = Math.floor(tot / 60) % 24, mm = tot % 60;
+    return `${hh} h ${String(mm).padStart(2, '0')}${demain && tot >= 24 * 60 ? ' (demain)' : ''}`;
   }
 
   // ---------- Mode nuit : du coucher au lever du soleil ----------
@@ -796,13 +869,24 @@ export class CartePage implements OnInit, OnDestroy {
     const { lat, lng } = WALKWISE.pilotZone.center;
     return soleil(dateAt(h, this.now()), lat, lng).altitude < ALTITUDE_MIN;
   }
+  /**
+   * Obscurité de la carte, de 0 à 1, selon la hauteur du soleil : rien au-dessus de 6°, nuit complète
+   * sous -6° (fin du crépuscule civil). Varie à la minute avec le curseur : transition graduelle.
+   */
+  nightLevel = computed(() => {
+    const { lat, lng } = WALKWISE.pilotZone.center;
+    const h = this.view() === 'routes' ? this.hour() : this.nowFrac();
+    const alt = (soleil(dateAt(h, this.now()), lat, lng).altitude * 180) / Math.PI;
+    const t = Math.min(1, Math.max(0, (6 - alt) / 12));
+    return t * t * (3 - 2 * t); // adoucie aux deux extrémités
+  });
   /** Nuit sur la carte : à l'heure de départ choisie (itinéraires), sinon maintenant. */
   nightMode = computed(() =>
     this.view() === 'routes' ? (this.plan()?.night ?? this.isNightAt(this.hour())) : this.isNightAt(this.now().getHours() + this.now().getMinutes() / 60));
   /** Heure du prochain lever du soleil après l'heure choisie, ex. « 7 h 48 ». */
   sunrise = computed(() => {
     const { lat, lng } = WALKWISE.pilotZone.center;
-    const from = dateAt(this.view() === 'routes' ? this.hour() : this.now().getHours(), this.now());
+    const from = dateAt(this.view() === 'routes' ? this.hour() : this.nowFrac(), this.now());
     let t = SunCalc.getTimes(from, lat, lng).sunrise;
     if (t.getTime() <= from.getTime()) t = SunCalc.getTimes(new Date(from.getTime() + 86_400_000), lat, lng).sunrise;
     return `${t.getHours()} h ${String(t.getMinutes()).padStart(2, '0')}`;
@@ -827,6 +911,7 @@ export class CartePage implements OnInit, OnDestroy {
     this.cancel();
 
     this.origin = await this.getOrigin();
+    this.fitPending = true;
     const res = await this.routing.fetchCandidates(this.origin, dest, this.lastZones);
     this.cands = res.cands;
     this.estimated.set(res.estimated);
@@ -857,6 +942,7 @@ export class CartePage implements OnInit, OnDestroy {
   }
 
   setMode(m: Mode) {
+    this.fitPending = true;
     this.mode.set(m);
     this.userPicked = false;
     this.syncMapMode();
@@ -869,9 +955,28 @@ export class CartePage implements OnInit, OnDestroy {
     el.classList.toggle('mode-canicule', this.mode() === 'canicule');
   }
 
+  /**
+   * Curseur continu (à la minute). L'heure et l'obscurité de la carte suivent le doigt immédiatement ;
+   * le recalcul des itinéraires et des ombres (plus coûteux) est fait au plus toutes les 120 ms, puis une
+   * dernière fois au relâchement.
+   */
+  private hourTimer: ReturnType<typeof setTimeout> | null = null;
+  private hourLast = 0;
   onHour(ev: Event) {
-    this.hour.set(Number((ev as CustomEvent).detail?.value ?? this.hour()));
-    this.recompute();
+    const v = Number((ev as CustomEvent).detail?.value);
+    if (!Number.isFinite(v)) return;
+    this.hour.set(this.nowFrac() + v / 60);
+    const wait = 120 - (Date.now() - this.hourLast);
+    if (wait <= 0) {
+      this.hourLast = Date.now();
+      this.recompute();
+    } else if (!this.hourTimer) {
+      this.hourTimer = setTimeout(() => {
+        this.hourTimer = null;
+        this.hourLast = Date.now();
+        this.recompute();
+      }, wait);
+    }
   }
 
   pick(which: 'short' | 'best') {
@@ -984,8 +1089,14 @@ export class CartePage implements OnInit, OnDestroy {
     }).addTo(this.routeLayer);
     L.marker([dest.lat, dest.lng], { icon: this.pin('pin', 'dark'), interactive: false }).addTo(this.routeLayer);
 
-    this.map.fitBounds(bounds, { paddingTopLeft: [30, 210], paddingBottomRight: [30, 380], maxZoom: 18 });
+    // Recadrage seulement quand les tracés changent (nouvelle destination, nouveau départ, mode) :
+    // pas à chaque mouvement du curseur d'heure, sinon la carte saute pendant le glissement.
+    if (this.fitPending) {
+      this.fitPending = false;
+      this.map.fitBounds(bounds, { paddingTopLeft: [30, 210], paddingBottomRight: [30, 380], maxZoom: 18 });
+    }
   }
+  private fitPending = true;
 
   backFromRoutes() {
     this.routeLayer.clearLayers();

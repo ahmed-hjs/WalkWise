@@ -1,12 +1,16 @@
-import { EnvironmentInjector, Injectable, inject, runInInjectionContext, signal } from '@angular/core';
+import { EnvironmentInjector, Injectable, inject, isDevMode, runInInjectionContext, signal } from '@angular/core';
+import { Capacitor } from '@capacitor/core';
 import {
-  Firestore, Timestamp, collection, collectionData, doc, getDoc, getDocs, query, serverTimestamp, where, writeBatch,
+  Firestore, Timestamp, collection, collectionData, doc, getDoc, getDocs, query, serverTimestamp, updateDoc, where, writeBatch,
 } from '@angular/fire/firestore';
+import exifr from 'exifr';
 import { Observable } from 'rxjs';
 import { AuthService } from './auth.service';
 import { IconName } from './icons';
 import { haversine } from './itinerary.service';
-import { COLLECTIONS, REPORT_REMOVE_AT, REPORT_TTL_HOURS, ReportType, Signalement, Vote } from './models';
+import { COLLECTIONS, NotifAdmin, REPORT_REMOVE_AT, REPORT_TTL_HOURS, ReportType, Signalement, Vote } from './models';
+import { VERIF } from './verif.config';
+import { WALKWISE } from './walkwise.config';
 
 export type VoteValue = 'confirm' | 'infirm';
 export type ReportTone = 'blue' | 'amber' | 'red';
@@ -21,7 +25,8 @@ export const REPORT_UI: Record<ReportType, { icon: IconName; label: string; tone
 /** Ordre d'affichage des puces du formulaire (grille 2 × 2 du prototype). */
 export const REPORT_TYPES: ReportType[] = ['inondation', 'boue', 'trottoir', 'ombre'];
 
-export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+// Photo originale de l'appareil photo (souvent 3 à 10 Mo) : réduite avant l'envoi, ses métadonnées lues avant.
+export const PHOTO_MAX_BYTES = 25 * 1024 * 1024;
 const HOUR = 3_600_000;
 
 /** Numéro lisible affiché à l'utilisateur (#WW-XXXX), tiré de l'identifiant du document. */
@@ -38,8 +43,46 @@ export interface NewReport {
   type: ReportType;
   lat: number;
   lng: number;
-  /** data-URL JPEG produite par prepareReportPhoto(), ou null. */
-  photo: string | null;
+  /** data-URL JPEG produite par prepareReportPhoto() (obligatoire : c'est elle que l'IA vérifie). */
+  photo: string;
+  /** Métadonnées lues dans le fichier original (lirePhotoMeta) et position du téléphone à la prise. */
+  meta: PhotoMeta;
+}
+
+/** Métadonnées de la prise de vue, vérifiées par le serveur (date récente, lieu proche du signalement). */
+export interface PhotoMeta {
+  exif: { date?: string; lat?: number; lng?: number };
+  appareil: { lat?: number; lng?: number; acc?: number; t?: string };
+}
+
+/** Réponse du serveur de vérification. */
+export type VerifResult =
+  | { statut: 'publie'; id: string; code: string; verif: { statut: string; raison?: string }; restant?: number }
+  | { statut: 'reprendre' | 'refuse' | 'limite' | 'erreur'; raison: string; etape?: string };
+
+/** Adresse du serveur de vérification (même hôte que les émulateurs en développement). */
+export function verifUrl(): string {
+  if (VERIF.prodUrl && !(WALKWISE.useEmulators && isDevMode())) return VERIF.prodUrl.replace(/\/$/, '');
+  const host = Capacitor.isNativePlatform() ? WALKWISE.nativeEmulatorHost : WALKWISE.emulatorHost;
+  return `http://${host}:${VERIF.devPort}`;
+}
+
+/** Lit la date de prise de vue et le GPS d'une photo (EXIF). Rien si le fichier n'en a pas (capture d'écran…). */
+export async function lirePhotoMeta(file: File): Promise<PhotoMeta['exif']> {
+  const out: PhotoMeta['exif'] = {};
+  try {
+    const t = await exifr.parse(file, ['DateTimeOriginal', 'CreateDate']);
+    const d: unknown = t?.DateTimeOriginal ?? t?.CreateDate;
+    if (d instanceof Date && !Number.isNaN(d.getTime())) out.date = d.toISOString();
+  } catch { /* pas d'EXIF */ }
+  try {
+    const g = await exifr.gps(file);
+    if (g && Number.isFinite(g.latitude) && Number.isFinite(g.longitude)) {
+      out.lat = g.latitude;
+      out.lng = g.longitude;
+    }
+  } catch { /* pas de GPS */ }
+  return out;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -55,30 +98,62 @@ export class ReportService {
     return runInInjectionContext(this.injector, fn);
   }
 
-  // ---------- Création ----------
-  async create(input: NewReport): Promise<{ id: string; code: string }> {
+  // ---------- Création (via le serveur de vérification) ----------
+  /**
+   * L'app n'écrit plus les signalements elle-même (firestore.rules l'interdit) : le serveur vérifie la limite
+   * par jour, les métadonnées de la photo et son contenu (IA), puis publie et prévient l'admin.
+   */
+  async create(input: NewReport): Promise<VerifResult> {
     const me = this.auth.me();
     if (!me) throw { code: 'ww/not-signed-in' };
-
-    const ref = this.run(() => doc(collection(this.fs, COLLECTIONS.signalements)));
-    const batch = this.run(() => writeBatch(this.fs));
-    batch.set(ref, {
-      type: input.type,
-      lat: Number(input.lat.toFixed(6)),
-      lng: Number(input.lng.toFixed(6)),
-      authorId: me.uid,
-      createdAt: serverTimestamp(),
-      expiresAt: Timestamp.fromMillis(Date.now() + REPORT_TTL_HOURS * HOUR),
-      confirmations: 0,
-      infirmations: 0,
-      hasPhoto: !!input.photo,
-    });
-    if (input.photo) {
-      const photoRef = this.run(() => doc(this.fs, COLLECTIONS.signalements, ref.id, 'photos', 'main'));
-      batch.set(photoRef, { data: input.photo, createdAt: serverTimestamp() });
+    const token = await this.auth.idToken();
+    let res: Response;
+    try {
+      res = await fetch(`${verifUrl()}/signalements`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          type: input.type,
+          lat: Number(input.lat.toFixed(6)),
+          lng: Number(input.lng.toFixed(6)),
+          photo: input.photo,
+          exif: input.meta.exif,
+          appareil: input.meta.appareil,
+        }),
+      });
+    } catch {
+      throw { code: 'ww/verif-unreachable' };
     }
+    let body: Partial<VerifResult> & { raison?: string };
+    try { body = await res.json(); } catch { body = {}; }
+    if (res.status === 401) throw { code: 'ww/not-signed-in' };
+    if (body.statut === 'publie' && 'id' in body && typeof body.id === 'string') {
+      const ok = body as Extract<VerifResult, { statut: 'publie' }>;
+      return { ...ok, code: reportCode(ok.id) };
+    }
+    if (body.statut && body.raison) return body as VerifResult;
+    return { statut: 'erreur', raison: 'Le serveur de vérification a répondu de façon inattendue. Réessayez.' };
+  }
+
+  // ---------- Notifications admin ----------
+  /** Signalements publiés que l'admin n'a pas encore vus. */
+  adminNotifs$(): Observable<NotifAdmin[]> {
+    const q = this.run(() => query(collection(this.fs, COLLECTIONS.notificationsAdmin), where('vue', '==', false)));
+    return this.run(() => collectionData(q, { idField: 'id' })) as unknown as Observable<NotifAdmin[]>;
+  }
+
+  async markSeen(n: NotifAdmin): Promise<void> {
+    if (!n.id) return;
+    await this.run(() => updateDoc(doc(this.fs, COLLECTIONS.notificationsAdmin, n.id!), { vue: true }));
+  }
+
+  /** Suppression manuelle par l'admin depuis la notification : signalement, photo et notification. */
+  async removeFromNotif(n: NotifAdmin): Promise<void> {
+    const batch = this.run(() => writeBatch(this.fs));
+    batch.delete(this.run(() => doc(this.fs, COLLECTIONS.signalements, n.reportId)));
+    batch.delete(this.run(() => doc(this.fs, COLLECTIONS.signalements, n.reportId, 'photos', 'main')));
+    if (n.id) batch.delete(this.run(() => doc(this.fs, COLLECTIONS.notificationsAdmin, n.id!)));
     await batch.commit();
-    return { id: ref.id, code: reportCode(ref.id) };
   }
 
   /** Signalement actif du même type à moins de 40 m (hors les miens) : on propose de le confirmer plutôt que de créer un doublon. */
@@ -205,6 +280,7 @@ export class ReportService {
       case 'ww/not-signed-in': return 'Connecte-toi pour envoyer ou confirmer un signalement.';
       case 'ww/own-report': return 'Tu ne peux pas voter sur ton propre signalement.';
       case 'ww/gone': return 'Ce signalement n’existe plus.';
+      case 'ww/verif-unreachable': return 'Serveur de vérification injoignable : vérifie ta connexion et réessaie.';
       case 'permission-denied': return 'Action refusée par la base : le signalement a peut-être expiré. Réessaie.';
       case 'unavailable':
       case 'auth/network-request-failed': return 'Réseau indisponible : réessaie dans un instant.';
@@ -221,7 +297,7 @@ export type PhotoErrorCode = 'ww/bad-type' | 'ww/too-big' | 'ww/decode' | 'ww/st
 export const photoErrorText = (e: unknown): string => {
   switch ((e as { code?: string })?.code) {
     case 'ww/bad-type': return 'Format non accepté : choisis une image JPG ou PNG.';
-    case 'ww/too-big': return 'Photo trop lourde : 5 Mo maximum.';
+    case 'ww/too-big': return 'Photo trop lourde : 25 Mo maximum.';
     case 'ww/still-big': return 'Cette photo reste trop lourde après réduction : choisis-en une autre.';
     default: return 'Impossible de lire cette image : choisis-en une autre.';
   }

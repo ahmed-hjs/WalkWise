@@ -81,6 +81,21 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ---------- Notifications admin (écrites par le serveur de vérification) ----------
+    match /notifications_admin/{id} {
+      allow read, delete: if isAdmin();
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['vue']);
+      allow create: if false;
+    }
+
+    // ---------- Limite par jour et tentatives (serveur uniquement) ----------
+    match /quotas/{uid} {
+      allow read, write: if false;
+    }
+    match /verif_tentatives/{uid} {
+      allow read, write: if false;
+    }
+
     // ---------- Signalements ----------
     match /signalements/{id} {
 
@@ -101,7 +116,7 @@ service cloud.firestore {
       function validReport(d) {
         return d.keys().hasAll(['type', 'lat', 'lng', 'authorId', 'createdAt', 'expiresAt'])
           && d.keys().hasOnly(['type', 'lat', 'lng', 'authorId', 'createdAt', 'expiresAt', 'note', 'photoUrl',
-                               'hasPhoto', 'confirmations', 'infirmations'])
+                               'hasPhoto', 'confirmations', 'infirmations', 'verif'])
           && d.type in ['ombre', 'boue', 'inondation', 'trottoir']
           && d.lat is number && d.lat >= -90 && d.lat <= 90
           && d.lng is number && d.lng >= -180 && d.lng <= 180
@@ -141,7 +156,10 @@ service cloud.firestore {
       }
 
       allow read: if true;
-      allow create: if isSignedIn() && validReport(request.resource.data);
+      // Création réservée au serveur de vérification (verif/ : métadonnées de la photo + IA), qui écrit avec
+      // un compte de service et contourne ces règles. L'app ne peut pas publier sans passer par lui.
+      // (validReport documente le format attendu.)
+      allow create: if false && validReport(request.resource.data);
       // Modération : l'admin peut tout modifier ; tout utilisateur connecté peut seulement faire évoluer
       // les compteurs de votes (voir validTally). L'auteur ou l'admin peuvent supprimer.
       allow update: if isAdmin() || (isSignedIn() && validTally(request.auth.uid));
@@ -165,7 +183,9 @@ service cloud.firestore {
       // Cloud Storage n'est pas utilisé : il impose le forfait Blaze.
       match /photos/{pid} {
         allow read: if true;
-        allow create: if isSignedIn()
+        // Écrite par le serveur de vérification, avec le signalement
+        allow create: if false
+          && isSignedIn()
           && pid == 'main'
           && getAfter(reportPath()).data.authorId == request.auth.uid
           && request.resource.data.keys().hasOnly(['data', 'createdAt'])

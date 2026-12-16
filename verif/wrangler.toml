@@ -1,0 +1,27 @@
+# Serveur de vérification des signalements (Cloudflare Workers, offre gratuite, sans carte bancaire).
+#   Local (avec les émulateurs Firebase) : docker compose up verif
+#   En ligne : voir verif/README.md
+name = "walkwise-verif"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+# Développement : émulateurs Firebase du docker-compose (service "firebase")
+[vars]
+PROJECT_ID = "demo-walkwise"
+EMULATEUR = "1"
+FIRESTORE_EMULATOR_HOST = "firebase:8080"
+LIMITE_JOUR = "5"
+DISTANCE_MAX_M = "150"
+DELAI_MAX_MIN = "15"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+
+# Production : vrai projet Firebase. Secrets à ajouter avec :
+#   npx wrangler secret put GEMINI_API_KEY --env production
+#   npx wrangler secret put SERVICE_ACCOUNT_JSON --env production
+[env.production.vars]
+PROJECT_ID = "REMPLACER-par-l-id-du-projet-firebase"
+EMULATEUR = "0"
+LIMITE_JOUR = "5"
+DISTANCE_MAX_M = "150"
+DELAI_MAX_MIN = "15"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
