@@ -9,7 +9,7 @@ export const WALKWISE = {
   // Hôte des émulateurs vu depuis l'APP ANDROID (Capacitor).
   //  - émulateur Android : '10.0.2.2' (alias du PC)
   //  - vrai téléphone     : l'IP locale du PC (ex. '192.168.1.20'), le PC et le téléphone sur le même Wi-Fi
-  nativeEmulatorHost: '192.168.33.36',
+  nativeEmulatorHost: '192.168.1.21',
 
   // Clé OpenRouteService (gratuite : openrouteservice.org). Vide = tracés estimés hors ligne (mode démo).
   orsApiKey: 'eyJvcmciOiI1YjNjZTM1OTc4NTExMTAwMDFjZjYyNDgiLCJpZCI6IjI5YmZhMDE2MDA1ODQ0MDM4NzIxYzhlODQ4YTI3Y2Y0IiwiaCI6Im11cm11cjY0In0=' as string,

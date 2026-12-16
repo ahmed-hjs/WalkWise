@@ -70,6 +70,10 @@ export class AuthService {
   }
 
   async signInGoogle() {
+    if (Capacitor.isNativePlatform() && !Capacitor.isPluginAvailable('FirebaseAuthentication')) {
+      // iOS sans GoogleService-Info.plist : le plugin natif est exclu (voir capacitor.config.ts)
+      throw { code: 'ww/google-unavailable' };
+    }
     if (Capacitor.isNativePlatform()) {
       // Android : le popup web ne marche pas dans le WebView. On passe par le plugin natif,
       // puis on connecte le SDK Firebase JS avec le jeton Google obtenu.
@@ -121,6 +125,7 @@ export class AuthService {
       case 'auth/cancelled-popup-request': return 'Connexion annulée.';
       case 'auth/network-request-failed': return 'Réseau indisponible (les émulateurs tournent-ils ?).';
       case 'auth/too-many-requests': return 'Trop de tentatives, réessaie plus tard.';
+      case 'ww/google-unavailable': return 'Connexion Google pas encore disponible sur iPhone : utilise l’email et le mot de passe.';
       default: return 'Une erreur est survenue (' + (code || 'inconnue') + ').';
     }
   }

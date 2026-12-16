@@ -1,7 +1,8 @@
 import {
   Component, ElementRef, EnvironmentInjector, OnDestroy, OnInit, ViewChild,
-  computed, effect, inject, runInInjectionContext, signal, untracked,
+  computed, effect, inject, isDevMode, runInInjectionContext, signal, untracked,
 } from '@angular/core';
+import { Capacitor } from '@capacitor/core';
 import { Router } from '@angular/router';
 import { IonButton, IonChip, IonContent, IonInput, IonLabel, IonRange } from '@ionic/angular';
 import * as L from 'leaflet';
@@ -11,6 +12,7 @@ import {
 } from '@angular/fire/firestore';
 import { Geolocation } from '@capacitor/geolocation';
 import { WALKWISE } from '../../core/walkwise.config';
+import { devHost, setDevHost } from '../../core/dev-host';
 import { AuthService } from '../../core/auth.service';
 import { COLLECTIONS, NotifAdmin, PointEauRepos, ReportType, Signalement, ZoneOmbre } from '../../core/models';
 import { IconName, svg } from '../../core/icons';
@@ -1333,6 +1335,14 @@ export class CartePage implements OnInit, OnDestroy {
     return parts.length ? `Démo · ${parts.join(' · ')}` : 'Démo';
   });
   demoActive = computed(() => this.mode() !== 'normal' || this.demoWalk());
+
+  /** Téléphone relié aux émulateurs de l'ordinateur : l'adresse de l'ordinateur est modifiable ici. */
+  readonly devHostEditable = Capacitor.isNativePlatform() && WALKWISE.useEmulators && isDevMode();
+  devHostValue = devHost();
+  applyDevHost(v: string) {
+    setDevHost(v);
+    location.reload(); // Firebase se reconnecte au démarrage avec la nouvelle adresse
+  }
 
   setDemoMode(m: Mode) {
     if (this.view() === 'routes') this.setMode(m);

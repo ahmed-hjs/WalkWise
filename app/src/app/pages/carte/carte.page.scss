@@ -505,3 +505,9 @@ button { font-family: inherit; cursor: pointer; border: 0; background: none; pad
   h1 { margin: 10px 0 4px; font-size: 28px; font-weight: 800; color: var(--ww-ink); }
   p { margin: 0 0 16px; color: var(--ww-muted); font-size: 17px; }
 }
+
+.ds-host {
+  display: flex; gap: 8px;
+  input { flex: 1; min-width: 0; height: 46px; padding: 0 14px; border: 1.5px solid var(--ww-line); border-radius: 14px; font: inherit; font-size: 16px; }
+  .mini-btn { flex: none; height: 46px; padding: 0 16px; border-radius: 14px; background: var(--ww-ink); color: #fff; font-weight: 700; }
+}

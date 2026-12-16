@@ -454,6 +454,14 @@
       @if (hasExamples()) {
         <p class="ds-note">Les points et zones marqués « EXEMPLE » sont des données fictives de démonstration.</p>
       }
+      @if (devHostEditable) {
+        <h3>Ordinateur (émulateurs)</h3>
+        <div class="ds-host">
+          <input #hostEl type="text" inputmode="decimal" [value]="devHostValue" placeholder="192.168.1.20" aria-label="Adresse IP de l’ordinateur" />
+          <button type="button" class="mini-btn" (click)="applyDevHost(hostEl.value)">Appliquer</button>
+        </div>
+        <small class="ds-hint">Adresse IP du Mac qui fait tourner « docker compose up firebase verif » (même Wi-Fi). L’app redémarre.</small>
+      }
       <button type="button" class="cta" (click)="demoOpen.set(false)">OK</button>
     </div>
   }

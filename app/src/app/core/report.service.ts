@@ -9,6 +9,7 @@ import { AuthService } from './auth.service';
 import { IconName } from './icons';
 import { haversine } from './itinerary.service';
 import { COLLECTIONS, NotifAdmin, REPORT_REMOVE_AT, REPORT_TTL_HOURS, ReportType, Signalement, Vote } from './models';
+import { devHost } from './dev-host';
 import { VERIF } from './verif.config';
 import { WALKWISE } from './walkwise.config';
 
@@ -63,8 +64,7 @@ export type VerifResult =
 /** Adresse du serveur de vérification (même hôte que les émulateurs en développement). */
 export function verifUrl(): string {
   if (VERIF.prodUrl && !(WALKWISE.useEmulators && isDevMode())) return VERIF.prodUrl.replace(/\/$/, '');
-  const host = Capacitor.isNativePlatform() ? WALKWISE.nativeEmulatorHost : WALKWISE.emulatorHost;
-  return `http://${host}:${VERIF.devPort}`;
+  return `http://${devHost()}:${VERIF.devPort}`;
 }
 
 /** Lit la date de prise de vue et le GPS d'une photo (EXIF). Rien si le fichier n'en a pas (capture d'écran…). */

@@ -344,6 +344,10 @@ Un signalement n'est publié qu'après passage par le **serveur de vérification
 - **Menu « 🎬 Démo »** (carte, itinéraires, navigation) : regroupe ce qui sert à la présentation et que l'utilisateur réel ne voit pas : météo simulée (Pluie, Canicule) et **marche simulée** (la position avance seule le long du trajet, sans GPS). Le bouton affiche la simulation active (« Démo · Pluie »).
 - Sans GPS, aucune position n'est supposée : la page Signalement demande « Ma position » ou « Choisir » sur la carte, et le comparateur demande le point de départ.
 
+## 10 sexies. iPhone (démo)
+
+Le même code tourne sur iOS grâce à Capacitor (`app/ios/`). Sous macOS Ventura, Xcode 26 n'est pas disponible : l'app est compilée sur un Mac de GitHub (`.github/workflows/ios.yml`, lancement manuel depuis l'onglet Actions), puis installée avec Sideloadly et un Apple ID gratuit. Notice complète : [docs/ios.md](docs/ios.md). Connexion Google désactivée sur iPhone tant que `GoogleService-Info.plist` n'est pas ajouté (la connexion par email fonctionne). L'adresse IP du Mac est modifiable depuis le menu 🎬 Démo, sans recompiler.
+
 ## 11. Prochaines étapes
 
 1. ~~Itinéraires rapide / confortable avec OpenRouteService et calcul du score d'ombre~~ : fait (section 10 ter). Reste à générer `batiments.json` et à valider l'ombre sur le terrain (10 points × 3 heures, ≥ 80 % de concordance).
