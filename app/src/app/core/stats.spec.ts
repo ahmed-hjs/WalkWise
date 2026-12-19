@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculerStats } from './stats.service';
+import { calculerStats, estNouveau } from './stats.service';
 
 const ts = (ms: number) => ({ toMillis: () => ms }) as never;
 const NOW = 1_800_000_000_000;
@@ -30,6 +30,12 @@ describe('calculerStats', () => {
     const s = calculerStats([], [{ value: 'confirm' }, { value: 'infirm' }, { value: 'confirm' }], NOW);
     expect(s.confirmationsDonnees).toBe(2);
     expect(s.infirmationsDonnees).toBe(1);
+  });
+
+  it('estNouveau : vrai seulement sans signalement ni vote', () => {
+    expect(estNouveau(calculerStats([], [], NOW))).toBe(true);
+    expect(estNouveau(calculerStats([], [{ value: 'infirm' }], NOW))).toBe(false);
+    expect(estNouveau(calculerStats([{ expiresAt: ts(NOW - 1), confirmations: 0 }], [], NOW))).toBe(false);
   });
 
   it('ignore un compteur négatif (donnée corrompue)', () => {

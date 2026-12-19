@@ -37,7 +37,12 @@ h1 { margin: 0; font-size: 36px; font-weight: 800; color: var(--ww-ink); }
 
 // Statistiques
 .stats {
-  h2 { margin: 0 0 12px; font-size: 19px; font-weight: 800; color: var(--ww-ink); }
+  .st-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  h2 { margin: 0; font-size: 19px; font-weight: 800; color: var(--ww-ink); }
+  .st-link { color: var(--ww-water); font-size: 15px; font-weight: 700; }
+  .st-empty { margin: 0; font-size: 15px; line-height: 1.45; color: var(--ww-muted); }
+  .st-err { margin: 0 0 10px; font-size: 15px; color: #DC2626; }
+  .skel { animation: st-pulse 1.2s ease-in-out infinite; }
   .st-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .st {
     display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 18px; background: #F8FAFC;
@@ -45,6 +50,7 @@ h1 { margin: 0; font-size: 36px; font-weight: 800; color: var(--ww-ink); }
     span { font-size: 14px; color: var(--ww-muted); }
   }
 }
+@keyframes st-pulse { 50% { opacity: 0.45; } }
 
 // Connexion
 .seg {

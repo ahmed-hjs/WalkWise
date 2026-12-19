@@ -1,5 +1,5 @@
 import { EnvironmentInjector, Injectable, inject, runInInjectionContext } from '@angular/core';
-import { Firestore, collection, collectionGroup, getDocs, query, where } from '@angular/fire/firestore';
+import { Firestore, collection, collectionGroup, getDocsFromServer, query, where } from '@angular/fire/firestore';
 import { COLLECTIONS, Signalement, Vote } from './models';
 
 /** Statistiques affichées dans le Profil. */
@@ -30,6 +30,11 @@ export function calculerStats(reports: ReportLite[], votes: VoteLite[], now = Da
   };
 }
 
+/** Aucun signalement ni vote : le Profil affiche une invitation plutôt qu'une grille de zéros. */
+export function estNouveau(s: ProfilStats): boolean {
+  return s.publies === 0 && s.confirmationsDonnees === 0 && s.infirmationsDonnees === 0;
+}
+
 @Injectable({ providedIn: 'root' })
 export class StatsService {
   private readonly fs = inject(Firestore);
@@ -42,11 +47,12 @@ export class StatsService {
   /**
    * Deux lectures : les signalements de l'utilisateur (authorId) et tous ses votes
    * (requête « collection group » sur votes, champ uid ; voir firestore.rules et firestore.indexes.json).
+   * Lecture forcée depuis le serveur : hors ligne, une erreur plutôt qu'un cache vide affiché comme « 0 ».
    */
   async load(uid: string): Promise<ProfilStats> {
     const [reports, votes] = await Promise.all([
-      this.run(() => getDocs(query(collection(this.fs, COLLECTIONS.signalements), where('authorId', '==', uid)))),
-      this.run(() => getDocs(query(collectionGroup(this.fs, 'votes'), where('uid', '==', uid)))),
+      this.run(() => getDocsFromServer(query(collection(this.fs, COLLECTIONS.signalements), where('authorId', '==', uid)))),
+      this.run(() => getDocsFromServer(query(collectionGroup(this.fs, 'votes'), where('uid', '==', uid)))),
     ]);
     return calculerStats(
       reports.docs.map((d) => d.data() as ReportLite),

@@ -17,17 +17,33 @@
         @if (auth.isAdmin()) { <span class="badge">🛠 Admin</span> }
       </section>
 
-      @if (stats(); as s) {
-        <section class="card stats" aria-label="Mes statistiques">
+      <section class="card stats" aria-label="Mes statistiques" [attr.aria-busy]="statsState() === 'loading'">
+        <div class="st-head">
           <h2>Mes stats</h2>
+          @if (statsState() === 'ok' || statsState() === 'error') {
+            <button type="button" class="st-link" (click)="reloadStats()">Actualiser</button>
+          }
+        </div>
+        @if (stats(); as s) {
+          @if (estNouveau(s)) {
+            <p class="st-empty">Pas encore d’activité. Signale un problème sur ton trajet ou confirme ceux des autres : tes chiffres apparaîtront ici.</p>
+          } @else {
           <div class="st-grid">
             <div class="st"><b>{{ s.publies }}</b><span>signalement{{ s.publies > 1 ? 's' : '' }} publié{{ s.publies > 1 ? 's' : '' }}</span></div>
             <div class="st"><b>{{ s.actifs }}</b><span>actif{{ s.actifs > 1 ? 's' : '' }} sur la carte</span></div>
             <div class="st"><b>{{ s.confirmationsRecues }}</b><span>confirmation{{ s.confirmationsRecues > 1 ? 's' : '' }} reçue{{ s.confirmationsRecues > 1 ? 's' : '' }}</span></div>
             <div class="st"><b>{{ s.confirmationsDonnees }}</b><span>confirmation{{ s.confirmationsDonnees > 1 ? 's' : '' }} donnée{{ s.confirmationsDonnees > 1 ? 's' : '' }}</span></div>
           </div>
-        </section>
-      }
+          }
+        } @else if (statsState() === 'error') {
+          <p class="st-err" role="alert">{{ statsError() }}</p>
+          <button type="button" class="cta small ghost" (click)="reloadStats()">Réessayer</button>
+        } @else {
+          <div class="st-grid">
+            @for (i of [1, 2, 3, 4]; track i) { <div class="st skel"><b>&nbsp;</b><span>&nbsp;</span></div> }
+          </div>
+        }
+      </section>
 
       @if (auth.isAdmin()) {
         <section class="card note">

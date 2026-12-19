@@ -2,7 +2,7 @@ import { Component, effect, inject, signal } from '@angular/core';
 import { IonContent } from '@ionic/angular';
 
 import { AuthService } from '../../core/auth.service';
-import { ProfilStats, StatsService } from '../../core/stats.service';
+import { ProfilStats, StatsService, estNouveau } from '../../core/stats.service';
 import { WwIconComponent } from '../../core/ww-icon.component';
 
 @Component({
@@ -26,22 +26,47 @@ export class ProfilPage {
   // ---------- Statistiques (signalements publiés, confirmations) ----------
   private readonly statsSvc = inject(StatsService);
   stats = signal<ProfilStats | null>(null);
+  statsState = signal<'idle' | 'loading' | 'ok' | 'error'>('idle');
+  statsError = signal('');
+  readonly estNouveau = estNouveau;
 
   constructor() {
     // Chargées à la connexion, vidées à la déconnexion
     effect(() => {
       const uid = this.auth.me()?.uid;
       this.stats.set(null);
+      this.statsState.set('idle');
       if (uid) void this.loadStats(uid);
     });
   }
 
+  /** Retour sur l'onglet Profil : les chiffres ont pu changer (nouveau signalement, vote sur la carte). */
+  ionViewWillEnter() {
+    const uid = this.auth.me()?.uid;
+    if (uid && this.statsState() !== 'loading') void this.loadStats(uid);
+  }
+
+  reloadStats() {
+    const uid = this.auth.me()?.uid;
+    if (uid) void this.loadStats(uid);
+  }
+
   private async loadStats(uid: string) {
+    this.statsState.set('loading');
     try {
       const s = await this.statsSvc.load(uid);
-      if (this.auth.me()?.uid === uid) this.stats.set(s);
+      if (this.auth.me()?.uid !== uid) return;
+      this.stats.set(s);
+      this.statsState.set('ok');
     } catch (e) {
       console.error(e);
+      if (this.auth.me()?.uid !== uid) return;
+      this.statsError.set(
+        typeof navigator !== 'undefined' && navigator.onLine === false
+          ? 'Hors ligne : statistiques indisponibles pour le moment.'
+          : 'Impossible de charger tes statistiques.',
+      );
+      this.statsState.set('error');
     }
   }
 
