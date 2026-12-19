@@ -31,6 +31,27 @@ export const REPORT_TYPES: ReportType[] = ['inondation', 'boue', 'trottoir', 'om
 export const PHOTO_MAX_BYTES = 25 * 1024 * 1024;
 const HOUR = 3_600_000;
 
+/**
+ * Signalement contesté : encore dans sa durée de validité, au moins un « Infirmer », et au moins autant
+ * d'« Infirmer » que de « Confirmer ». Les signalements retirés (3 « Infirmer ») en font partie : l'admin
+ * peut les rétablir.
+ */
+export function estConteste(s: Pick<Signalement, 'expiresAt' | 'confirmations' | 'infirmations'>, now = Date.now()): boolean {
+  const inf = s.infirmations ?? 0;
+  return !!s.expiresAt && s.expiresAt.toMillis() > now && inf >= 1 && inf >= (s.confirmations ?? 0);
+}
+
+/** Liste admin : les plus contestés d'abord, puis les plus récents. */
+export function contestes<T extends Pick<Signalement, 'expiresAt' | 'confirmations' | 'infirmations' | 'createdAt'>>(
+  l: T[],
+  now = Date.now(),
+): T[] {
+  return l
+    .filter((s) => estConteste(s, now))
+    .sort((a, b) =>
+      (b.infirmations ?? 0) - (a.infirmations ?? 0) || (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+}
+
 /** Numéro lisible affiché à l'utilisateur (#WW-XXXX), tiré de l'identifiant du document. */
 export const reportCode = (id: string) => `#WW-${id.slice(0, 4).toUpperCase()}`;
 
@@ -154,6 +175,25 @@ export class ReportService {
     batch.delete(this.run(() => doc(this.fs, COLLECTIONS.signalements, n.reportId)));
     batch.delete(this.run(() => doc(this.fs, COLLECTIONS.signalements, n.reportId, 'photos', 'main')));
     if (n.id) batch.delete(this.run(() => doc(this.fs, COLLECTIONS.notificationsAdmin, n.id!)));
+    await batch.commit();
+  }
+
+  /**
+   * Admin : « Garder » un signalement contesté. Les votes « Infirmer » sont effacés et le compteur remis à zéro,
+   * dans un même batch (les règles laissent l'admin modifier le signalement et supprimer des votes).
+   * Les « Confirmer » sont conservés. Le signalement réapparaît s'il avait été retiré.
+   */
+  async garder(r: Signalement): Promise<void> {
+    if (!r.id) return;
+    const votes = await this.run(() =>
+      getDocs(query(collection(this.fs, COLLECTIONS.signalements, r.id!, 'votes'), where('value', '==', 'infirm'))),
+    );
+    const batch = this.run(() => writeBatch(this.fs));
+    for (const v of votes.docs) batch.delete(v.ref);
+    batch.update(this.run(() => doc(this.fs, COLLECTIONS.signalements, r.id!)), {
+      infirmations: 0,
+      moderation: { statut: 'garde', le: serverTimestamp() },
+    });
     await batch.commit();
   }
 

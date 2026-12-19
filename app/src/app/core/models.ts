@@ -29,6 +29,8 @@ export interface Signalement {
   lastConfirmedAt?: Timestamp;
   /** Résultat du serveur de vérification (métadonnées de la photo + IA). */
   verif?: VerifInfo;
+  /** Décision de l'admin sur un signalement contesté (« Garder » : les « Infirmer » sont effacés). */
+  moderation?: { statut: 'garde'; le: Timestamp };
 }
 
 export type VerifStatut = 'conforme' | 'incertain' | 'non_verifie';
