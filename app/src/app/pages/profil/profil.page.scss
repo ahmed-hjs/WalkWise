@@ -52,6 +52,23 @@ h1 { margin: 0; font-size: 36px; font-weight: 800; color: var(--ww-ink); }
 }
 @keyframes st-pulse { 50% { opacity: 0.45; } }
 
+// Mes signalements
+.mine {
+  h2 { margin: 0 0 6px; font-size: 19px; font-weight: 800; color: var(--ww-ink); }
+  .ms-list { list-style: none; margin: 0; padding: 0; }
+  .ms-item { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid var(--ww-line); }
+  .ms-item:last-child { border-bottom: 0; padding-bottom: 0; }
+  .ms-ico { flex: none; width: 42px; height: 42px; border-radius: 14px; display: flex; align-items: center; justify-content: center;
+    &.t-blue { background: #DBEAFE; color: #1D4ED8; } &.t-amber { background: var(--ww-sun-soft); color: var(--ww-sun-ink); }
+    &.t-red { background: #FEE2E2; color: #B91C1C; } }
+  .ms-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px;
+    b { font-size: 17px; color: var(--ww-ink); } small { font-size: 14px; color: var(--ww-muted); } }
+  .ms-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 3px; }
+  .tag { font-style: normal; font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 12px; background: #F1F5F9; color: var(--ww-muted);
+    &.s-actif { background: #DCFCE7; color: #166534; } &.s-retire { background: #FEE2E2; color: #B91C1C; }
+    &.v-conforme { background: #DBEAFE; color: #1E3A8A; } &.v-incertain { background: var(--ww-sun-soft); color: var(--ww-sun-ink); } }
+}
+
 // Connexion
 .seg {
   display: flex; padding: 4px; border-radius: 26px; background: #fff; border: 1.5px solid var(--ww-line);

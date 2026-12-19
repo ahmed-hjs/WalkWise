@@ -45,6 +45,27 @@
         }
       </section>
 
+      @if (mesSignalements().length) {
+        <section class="card mine" aria-label="Mes signalements">
+          <h2>Mes signalements</h2>
+          <ul class="ms-list">
+            @for (r of mesSignalements(); track r.id) {
+              <li class="ms-item">
+                <span class="ms-ico" [class]="'ms-ico t-' + reportUi[r.type].tone"><ww-icon [name]="reportUi[r.type].icon" [size]="22" /></span>
+                <span class="ms-txt">
+                  <b>{{ reportUi[r.type].label }}</b>
+                  <small>{{ dateText(r.createdAt) }} · {{ r.confirmations }} confirmation{{ r.confirmations > 1 ? 's' : '' }}@if (r.infirmations) { · {{ r.infirmations }} « infirmer » }</small>
+                  <span class="ms-tags">
+                    <em class="tag" [class]="'tag s-' + r.statut">{{ statutLabel[r.statut] }}</em>
+                    @if (r.verif) { <em class="tag" [class]="'tag v-' + r.verif.statut">{{ verdictLabel[r.verif.statut] }}</em> }
+                  </span>
+                </span>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
       @if (auth.isAdmin()) {
         <section class="card note">
           <span class="n-ico"><ww-icon name="shield" [size]="24" /></span>

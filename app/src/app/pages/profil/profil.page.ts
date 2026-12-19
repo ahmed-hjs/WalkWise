@@ -2,7 +2,9 @@ import { Component, effect, inject, signal } from '@angular/core';
 import { IonContent } from '@ionic/angular';
 
 import { AuthService } from '../../core/auth.service';
-import { ProfilStats, StatsService, estNouveau } from '../../core/stats.service';
+import { MonSignalement, ProfilStats, StatsService, StatutSignalement, estNouveau } from '../../core/stats.service';
+import { REPORT_UI } from '../../core/report.service';
+import { VerifStatut } from '../../core/models';
 import { WwIconComponent } from '../../core/ww-icon.component';
 
 @Component({
@@ -26,6 +28,17 @@ export class ProfilPage {
   // ---------- Statistiques (signalements publiés, confirmations) ----------
   private readonly statsSvc = inject(StatsService);
   stats = signal<ProfilStats | null>(null);
+  mesSignalements = signal<MonSignalement[]>([]);
+  readonly reportUi = REPORT_UI;
+  readonly statutLabel: Record<StatutSignalement, string> = { actif: 'Actif', retire: 'Retiré', expire: 'Expiré' };
+  readonly verdictLabel: Record<VerifStatut, string> = {
+    conforme: 'Photo conforme', incertain: 'Photo incertaine', non_verifie: 'Non analysée',
+  };
+
+  dateText(ms: number): string {
+    if (!ms) return '';
+    return new Date(ms).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  }
   statsState = signal<'idle' | 'loading' | 'ok' | 'error'>('idle');
   statsError = signal('');
   readonly estNouveau = estNouveau;
@@ -35,6 +48,7 @@ export class ProfilPage {
     effect(() => {
       const uid = this.auth.me()?.uid;
       this.stats.set(null);
+      this.mesSignalements.set([]);
       this.statsState.set('idle');
       if (uid) void this.loadStats(uid);
     });
@@ -57,6 +71,7 @@ export class ProfilPage {
       const d = await this.statsSvc.load(uid);
       if (this.auth.me()?.uid !== uid) return;
       this.stats.set(d.stats);
+      this.mesSignalements.set(d.signalements);
       this.statsState.set('ok');
     } catch (e) {
       console.error(e);
