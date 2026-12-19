@@ -35,6 +35,17 @@ h1 { margin: 0; font-size: 36px; font-weight: 800; color: var(--ww-ink); }
   code { font-size: 13px; }
 }
 
+// Statistiques
+.stats {
+  h2 { margin: 0 0 12px; font-size: 19px; font-weight: 800; color: var(--ww-ink); }
+  .st-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .st {
+    display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 18px; background: #F8FAFC;
+    b { font-size: 28px; font-weight: 800; color: var(--ww-ink); line-height: 1.1; }
+    span { font-size: 14px; color: var(--ww-muted); }
+  }
+}
+
 // Connexion
 .seg {
   display: flex; padding: 4px; border-radius: 26px; background: #fff; border: 1.5px solid var(--ww-line);

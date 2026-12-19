@@ -17,6 +17,18 @@
         @if (auth.isAdmin()) { <span class="badge">🛠 Admin</span> }
       </section>
 
+      @if (stats(); as s) {
+        <section class="card stats" aria-label="Mes statistiques">
+          <h2>Mes stats</h2>
+          <div class="st-grid">
+            <div class="st"><b>{{ s.publies }}</b><span>signalement{{ s.publies > 1 ? 's' : '' }} publié{{ s.publies > 1 ? 's' : '' }}</span></div>
+            <div class="st"><b>{{ s.actifs }}</b><span>actif{{ s.actifs > 1 ? 's' : '' }} sur la carte</span></div>
+            <div class="st"><b>{{ s.confirmationsRecues }}</b><span>confirmation{{ s.confirmationsRecues > 1 ? 's' : '' }} reçue{{ s.confirmationsRecues > 1 ? 's' : '' }}</span></div>
+            <div class="st"><b>{{ s.confirmationsDonnees }}</b><span>confirmation{{ s.confirmationsDonnees > 1 ? 's' : '' }} donnée{{ s.confirmationsDonnees > 1 ? 's' : '' }}</span></div>
+          </div>
+        </section>
+      }
+
       @if (auth.isAdmin()) {
         <section class="card note">
           <span class="n-ico"><ww-icon name="shield" [size]="24" /></span>

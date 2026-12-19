@@ -1,7 +1,8 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal } from '@angular/core';
 import { IonContent } from '@ionic/angular';
 
 import { AuthService } from '../../core/auth.service';
+import { ProfilStats, StatsService } from '../../core/stats.service';
 import { WwIconComponent } from '../../core/ww-icon.component';
 
 @Component({
@@ -21,6 +22,28 @@ export class ProfilPage {
   info = signal('');
 
   showPwd = signal(false);
+
+  // ---------- Statistiques (signalements publiés, confirmations) ----------
+  private readonly statsSvc = inject(StatsService);
+  stats = signal<ProfilStats | null>(null);
+
+  constructor() {
+    // Chargées à la connexion, vidées à la déconnexion
+    effect(() => {
+      const uid = this.auth.me()?.uid;
+      this.stats.set(null);
+      if (uid) void this.loadStats(uid);
+    });
+  }
+
+  private async loadStats(uid: string) {
+    try {
+      const s = await this.statsSvc.load(uid);
+      if (this.auth.me()?.uid === uid) this.stats.set(s);
+    } catch (e) {
+      console.error(e);
+    }
+  }
 
   setMode(m: 'login' | 'signup') {
     this.mode.set(m);
