@@ -64,6 +64,7 @@ export const REPORT_REMOVE_AT = 3;
 export interface Vote {
   id?: string;            // = uid du votant
   value: 'confirm' | 'infirm';
+  uid?: string;           // = id du document ; en champ pour la requête « tous mes votes »
   updatedAt: Timestamp;   // = serverTimestamp()
   initials?: string;      // 2 lettres max, pour les pastilles « SG AM YB »
 }

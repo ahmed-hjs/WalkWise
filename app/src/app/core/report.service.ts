@@ -219,6 +219,7 @@ export class ReportService {
     const batch = this.run(() => writeBatch(this.fs));
     batch.set(voteRef, {
       value,
+      uid: me.uid, // permet de retrouver tous les votes d'un utilisateur (statistiques du profil)
       updatedAt: serverTimestamp(),
       initials: this.initials(me.displayName, me.email),
     });
