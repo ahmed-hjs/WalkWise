@@ -427,7 +427,7 @@
       }
       <div class="nav-bottom">
         <div class="nav-stats">
-          <span><b>{{ minutes(n.remaining / 1.25) }} min</b><small>restantes</small></span>
+          <span><b>{{ minutes(n.remaining / prefs.vitesse()) }} min</b><small>restantes</small></span>
           <span><b>{{ fmtDistance(n.remaining) }}</b><small>à parcourir</small></span>
           <span><b>{{ navEta() }}</b><small>arrivée</small></span>
         </div>

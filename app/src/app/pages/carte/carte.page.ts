@@ -74,7 +74,7 @@ export class CartePage implements OnInit, OnDestroy {
   private injector = inject(EnvironmentInjector);
   private auth = inject(AuthService);
   private routing = inject(ItineraryService);
-  private prefs = inject(PrefsService);
+  readonly prefs = inject(PrefsService);
   private ombre = inject(OmbreService);
   private reportSvc = inject(ReportService);
   readonly weather = inject(WeatherService);
@@ -289,6 +289,16 @@ export class CartePage implements OnInit, OnDestroy {
         this.renderPoints(this.lastPoints);
         this.renderZones(this.lastZones);
         this.renderSignalements(this.lastSignalements);
+      });
+    });
+    // Préférences changées (onglet Profil) : durées et choix proposé par défaut recalculés
+    effect(() => {
+      this.prefs.allure();
+      this.prefs.shadePriority();
+      untracked(() => {
+        if (this.view() !== 'routes') return;
+        this.userPicked = false;
+        this.recompute();
       });
     });
   }
@@ -1010,6 +1020,7 @@ export class CartePage implements OnInit, OnDestroy {
       date: dateAt(this.hour()),
       ombre: this.ombre.index(),
       cloud: this.wx().live ? this.wx().cloud : undefined,
+      speed: this.prefs.vitesse(),
     };
   }
 
@@ -1182,7 +1193,7 @@ export class CartePage implements OnInit, OnDestroy {
   navEta = computed(() => {
     const n = this.nav();
     if (!n) return '';
-    const t = new Date(this.now().getTime() + (n.remaining / 1.25) * 1000);
+    const t = new Date(this.now().getTime() + (n.remaining / this.prefs.vitesse()) * 1000);
     return `${t.getHours()} h ${String(t.getMinutes()).padStart(2, '0')}`;
   });
   /** Part d'ombre des 200 prochains mètres. */

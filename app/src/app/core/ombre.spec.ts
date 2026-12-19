@@ -174,6 +174,12 @@ describe('ItineraryService.evaluate avec les bâtiments', () => {
     expect(m.score).toBeGreaterThan(a.score);
   });
 
+  it('durée selon l’allure de l’utilisateur (Préférences)', () => {
+    expect(svc.evaluate(rue, ctx(matin)).duration).toBe(148);
+    expect(svc.evaluate(rue, { ...ctx(matin), speed: 1 }).duration).toBe(200);
+    expect(svc.evaluate(rue, { ...ctx(matin), speed: 2 }).duration).toBe(100);
+  });
+
   it('utilise l’estimation horaire sans données de bâtiments', () => {
     const e = svc.evaluate(rue, { ...ctx(matin), ombre: null, hour: 13 });
     expect(e.shade).toBe(0); // ambientShade(13) = 0

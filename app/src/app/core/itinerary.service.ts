@@ -44,6 +44,8 @@ export interface Ctx {
   ombre?: IndexOmbre | null;
   /** Couverture nuageuse à l'heure de départ, 0-100 (Open-Meteo). */
   cloud?: number;
+  /** Allure de l'utilisateur en m/s (Préférences). Absente : durées d'OpenRouteService. */
+  speed?: number;
 }
 
 /** Aujourd'hui à l'heure donnée (heure locale de l'appareil). */
@@ -278,7 +280,8 @@ export class ItineraryService {
     const calc = prof.length && !night ? prof.filter((p) => p.known).length / prof.length : 0;
     const flooded = ctx.floods.filter((f) => distToPolyline(f, c.coords) <= 30).length;
     const water = ctx.points.filter((p) => p.type === 'eau' && distToPolyline(p, c.coords) <= 50).length;
-    return { ...c, shade, score: Math.round(shade * 100) / 10, flooded, water, calc, night };
+    const duration = ctx.speed && ctx.speed > 0 ? c.distance / ctx.speed : c.duration;
+    return { ...c, duration, shade, score: Math.round(shade * 100) / 10, flooded, water, calc, night };
   }
 
   choose(cands: Candidate[], ctx: Ctx): Plan {
