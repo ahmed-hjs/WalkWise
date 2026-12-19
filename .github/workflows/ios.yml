@@ -1,4 +1,4 @@
-# Compile l'app iOS sur un Mac de GitHub (Xcode 26), sans signature, et la publie comme fichier WalkWise.ipa.
+# Compile l'app iOS sur un Mac de GitHub (Xcode 26), sans signature (build de production par défaut), et la publie comme fichier WalkWise.ipa.
 # On l'installe ensuite sur son iPhone avec Sideloadly et un Apple ID gratuit (voir docs/ios.md).
 #
 # Lancement : onglet « Actions » du dépôt GitHub -> « iOS (IPA pour Sideloadly) » -> « Run workflow ».
@@ -7,6 +7,12 @@ name: iOS (IPA pour Sideloadly)
 
 on:
   workflow_dispatch:
+    inputs:
+      build:
+        description: "production = vrai Firebase + Cloudflare (autonome) ; development = émulateurs sur l'ordinateur"
+        type: choice
+        options: [production, development]
+        default: production
 
 jobs:
   ipa:
@@ -32,12 +38,31 @@ jobs:
           sudo xcode-select -s "$XC"
           xcodebuild -version
 
-      - name: "Dépendances et build web (développement, émulateurs sur l'ordinateur)"
+      - name: "Dépendances et build web (${{ inputs.build }})"
         working-directory: app
         run: |
           npm ci --no-audit --no-fund
-          npx ng build --configuration development
+          npx ng build --configuration ${{ inputs.build }}
           npx cap sync ios
+
+      - name: Connexion Google (GoogleService-Info.plist et adresse de retour)
+        working-directory: app/ios/App/App
+        run: |
+          if [ ! -f GoogleService-Info.plist ]; then
+            echo "::error::app/ios/App/App/GoogleService-Info.plist manquant (console Firebase > Paramètres du projet > app iOS)."
+            exit 1
+          fi
+          REV=$(/usr/libexec/PlistBuddy -c "Print :REVERSED_CLIENT_ID" GoogleService-Info.plist 2>/dev/null || true)
+          if [ -z "$REV" ]; then
+            echo "::error::GoogleService-Info.plist sans REVERSED_CLIENT_ID : activer la connexion Google dans Firebase Authentication puis retélécharger le fichier."
+            exit 1
+          fi
+          /usr/libexec/PlistBuddy -c "Delete :CFBundleURLTypes" Info.plist 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" \
+            -c "Add :CFBundleURLTypes:0 dict" \
+            -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" \
+            -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string $REV" Info.plist
+          echo "Adresse de retour Google : $REV"
 
       - name: Compiler l'app iOS (sans signature)
         working-directory: app/ios/App

@@ -9,10 +9,8 @@ const config: CapacitorConfig = {
   server: { androidScheme: 'https', cleartext: true },
   android: { allowMixedContent: true },
   ios: {
-    // Le plugin natif de connexion Google exige GoogleService-Info.plist (vrai projet Firebase) : sans ce
-    // fichier, il ferait planter l'app au démarrage. On l'exclut d'iOS tant qu'il n'est pas ajouté ;
-    // la connexion par email fonctionne. Quand le fichier est là, retirer cette liste et refaire `npx cap sync ios`.
-    includePlugins: ['@capacitor/app', '@capacitor/geolocation', '@capacitor/haptics', '@capacitor/keyboard', '@capacitor/status-bar'],
+    // La connexion Google native exige ios/App/App/GoogleService-Info.plist (vrai projet Firebase) :
+    // sans ce fichier, le plugin FirebaseAuthentication ferait planter l'app au démarrage.
     contentInset: 'never',
   },
   plugins: {
