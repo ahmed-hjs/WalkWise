@@ -19,7 +19,7 @@ GEMINI_MODEL = "gemini-3.5-flash-lite"
 #   npx wrangler secret put GEMINI_API_KEY --env production
 #   npx wrangler secret put SERVICE_ACCOUNT_JSON --env production
 [env.production.vars]
-PROJECT_ID = "REMPLACER-par-l-id-du-projet-firebase"
+PROJECT_ID = "walkwise-tunisia"
 EMULATEUR = "0"
 LIMITE_JOUR = "5"
 DISTANCE_MAX_M = "150"
