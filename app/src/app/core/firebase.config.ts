@@ -7,12 +7,12 @@ import { WALKWISE } from './walkwise.config';
 
 /** Console Firebase > Paramètres du projet > Vos applications > Web (icône </>) > Configuration. */
 export const FIREBASE_PROD = {
-  apiKey: '',
-  authDomain: '',
-  projectId: '',
-  storageBucket: '',
-  messagingSenderId: '',
-  appId: '',
+  apiKey: 'AIzaSyB6Lbpa7iFntYoEH1niJm5LuFDT5pGdBKQ',
+  authDomain: 'walkwise-tunisia.firebaseapp.com',
+  projectId: 'walkwise-tunisia',
+  storageBucket: 'walkwise-tunisia.firebasestorage.app',
+  messagingSenderId: '839259413676',
+  appId: '1:839259413676:web:5c8a3a333edd1d9de75309',
 };
 
 const FIREBASE_DEV = {

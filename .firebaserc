@@ -1,5 +1,6 @@
 {
   "projects": {
-    "default": "demo-walkwise"
+    "default": "demo-walkwise",
+    "prod": "walkwise-tunisia"
   }
 }
