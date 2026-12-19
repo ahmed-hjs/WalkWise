@@ -18,7 +18,7 @@ import { AuthService } from '../../core/auth.service';
 import { COLLECTIONS, NotifAdmin, PointEauRepos, ReportType, Signalement, ZoneOmbre } from '../../core/models';
 import { IconName, svg } from '../../core/icons';
 import { WwIconComponent } from '../../core/ww-icon.component';
-import { REPORT_UI, ReportService, isRemoved } from '../../core/report.service';
+import { REPORT_UI, ReportService, contestes, isRemoved } from '../../core/report.service';
 import { ReportSheetComponent } from './report-sheet.component';
 import { PrefsService } from '../../core/prefs.service';
 import { Mode, WeatherService } from '../../core/weather.service';
@@ -115,6 +115,54 @@ export class CartePage implements OnInit, OnDestroy {
   readonly verdictLabel: Record<string, string> = {
     conforme: 'Photo vérifiée par l’IA', incertain: 'IA incertaine (2e photo)', non_verifie: 'Non analysée (IA indisponible)',
   };
+
+  // ---------- Admin : signalements contestés (autant d'« Infirmer » que de « Confirmer », ou plus) ----------
+  /** Tous les signalements encore valides, y compris ceux retirés de la carte par 3 « Infirmer ». */
+  private valides = signal<Signalement[]>([]);
+  contestesOpen = signal(false);
+  contBusy = signal('');
+  contestesList = computed(() => (this.isAdmin() ? contestes(this.valides(), this.now().getTime()) : []));
+  readonly isRemoved = isRemoved;
+
+  agoMs(ms?: number): string {
+    const min = Math.max(0, Math.round((Date.now() - (ms ?? Date.now())) / 60000));
+    return min < 1 ? 'à l’instant' : min < 60 ? `il y a ${min} min` : `il y a ${Math.round(min / 60)} h`;
+  }
+
+  contVoir(r: Signalement) {
+    this.contestesOpen.set(false);
+    if (!isRemoved(r)) this.openReport(r);
+    else this.map.flyTo([r.lat, r.lng], 18);
+  }
+
+  async contGarder(r: Signalement) {
+    if (this.contBusy()) return;
+    this.contBusy.set(r.id ?? 'x');
+    try {
+      await this.reportSvc.garder(r);
+      this.showToast('Signalement gardé : les « Infirmer » sont effacés');
+    } catch (e) {
+      console.error(e);
+      this.showToast('Action impossible : réessaie.');
+    } finally {
+      this.contBusy.set('');
+    }
+  }
+
+  async contSupprimer(r: Signalement) {
+    if (this.contBusy()) return;
+    this.contBusy.set(r.id ?? 'x');
+    try {
+      await this.reportSvc.remove(r);
+      if (this.selectedReport()?.id === r.id) this.closeReport();
+      this.showToast('Signalement supprimé');
+    } catch (e) {
+      console.error(e);
+      this.showToast('Suppression impossible : réessaie.');
+    } finally {
+      this.contBusy.set('');
+    }
+  }
 
   private watchNotifs(admin: boolean) {
     this.notifSub?.unsubscribe();
@@ -324,6 +372,7 @@ export class CartePage implements OnInit, OnDestroy {
     this.subs.add(this.signalements$.subscribe({
       next: (all) => {
         // Un signalement infirmé par 3 personnes est retiré de la carte et des calculs d'itinéraire
+        this.valides.set(all);
         const s = all.filter((r) => !isRemoved(r));
         this.lastSignalements = s;
         this.renderSignalements(s);

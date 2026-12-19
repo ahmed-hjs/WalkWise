@@ -43,6 +43,9 @@
           @if (notifs().length) {
             <button type="button" class="chip notif" (click)="notifsOpen.set(true)">🔔 {{ notifs().length }} nouveau{{ notifs().length > 1 ? 'x' : '' }}</button>
           }
+          @if (contestesList().length) {
+            <button type="button" class="chip conteste" (click)="contestesOpen.set(true)">⚖️ {{ contestesList().length }} contesté{{ contestesList().length > 1 ? 's' : '' }}</button>
+          }
         }
       </div>
       <button type="button" class="chip demo" [class.on]="demoActive()" (click)="demoOpen.set(true)">🎬 {{ demoLabel() }}</button>
@@ -74,6 +77,36 @@
                 <button type="button" class="mini" (click)="notifSeen(n)">OK</button>
                 <button type="button" class="mini danger" [disabled]="notifBusy() === n.id" (click)="notifDelete(n)">
                   <ww-icon name="trash" [size]="18" /> {{ notifBusy() === n.id ? 'Suppression…' : 'Supprimer' }}
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    }
+
+    <!-- Admin : signalements contestés (Garder = effacer les « Infirmer » ; Supprimer) -->
+    @if (contestesOpen()) {
+      <div class="notif-sheet" role="dialog" aria-label="Signalements contestés">
+        <div class="ns-head">
+          <b>Signalements contestés</b>
+          <button type="button" class="round-btn small" aria-label="Fermer" (click)="contestesOpen.set(false)"><ww-icon name="close" [size]="20" /></button>
+        </div>
+        <div class="ns-list">
+          @for (r of contestesList(); track r.id) {
+            <div class="ns-item">
+              <div class="ns-top">
+                <span class="ns-type"><ww-icon [name]="reportUi[r.type].icon" [size]="20" /> {{ reportUi[r.type].label }}</span>
+                <small>{{ agoMs(r.createdAt?.toMillis?.()) }}</small>
+              </div>
+              <span class="ns-votes">👍 {{ r.confirmations ?? 0 }} confirmer · 👎 {{ r.infirmations ?? 0 }} infirmer</span>
+              @if (isRemoved(r)) { <span class="ns-verdict v-retire">Retiré de la carte</span> }
+              @if (r.verif) { <span class="ns-verdict" [class]="'v-' + r.verif.statut">{{ verdictLabel[r.verif.statut] || r.verif.statut }}</span> }
+              <div class="ns-actions">
+                <button type="button" class="mini" (click)="contVoir(r)">Voir</button>
+                <button type="button" class="mini keep" [disabled]="contBusy() === r.id" (click)="contGarder(r)">Garder</button>
+                <button type="button" class="mini danger" [disabled]="contBusy() === r.id" (click)="contSupprimer(r)">
+                  <ww-icon name="trash" [size]="18" /> Supprimer
                 </button>
               </div>
             </div>
