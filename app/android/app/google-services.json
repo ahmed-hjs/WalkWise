@@ -1,0 +1,55 @@
+{
+  "project_info": {
+    "project_number": "839259413676",
+    "project_id": "walkwise-tunisia",
+    "storage_bucket": "walkwise-tunisia.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:839259413676:android:f6157d8d0fd2dfdfe75309",
+        "android_client_info": {
+          "package_name": "tn.supcom.walkwise"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "839259413676-2eh6sk6tffrmpau56j75rkjpikgm74rb.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "tn.supcom.walkwise",
+            "certificate_hash": "b7519c5dc7d1f2c62d9af5c445e355e1b6da3658"
+          }
+        },
+        {
+          "client_id": "839259413676-hv3o8p42v5f2ac8lefs2rj2memshmnam.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "tn.supcom.walkwise",
+            "certificate_hash": "613cc74068eb5c2b16c5340e6f18b21b6e7e7f65"
+          }
+        },
+        {
+          "client_id": "839259413676-3lj6gaa0vhl0lku19ghluj2l3d4nfo6e.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCQ544Qe13rzq2m4K69NgGKDJcoMZeiBII"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "839259413676-3lj6gaa0vhl0lku19ghluj2l3d4nfo6e.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
