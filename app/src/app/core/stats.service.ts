@@ -1,6 +1,6 @@
 import { EnvironmentInjector, Injectable, inject, runInInjectionContext } from '@angular/core';
 import { Firestore, collection, collectionGroup, getDocsFromServer, query, where } from '@angular/fire/firestore';
-import { COLLECTIONS, Signalement, Vote } from './models';
+import { COLLECTIONS, REPORT_REMOVE_AT, ReportType, Signalement, VerifInfo, Vote } from './models';
 
 /** Statistiques affichées dans le Profil. */
 export interface ProfilStats {
@@ -16,14 +16,65 @@ export interface ProfilStats {
   infirmationsDonnees: number;
 }
 
-type ReportLite = Pick<Signalement, 'expiresAt' | 'confirmations'>;
+type ReportLite = Pick<Signalement, 'expiresAt' | 'confirmations' | 'infirmations'>;
 type VoteLite = Pick<Vote, 'value'>;
+
+/** actif = visible sur la carte ; retire = infirmé par 3 personnes ; expire = durée de validité dépassée. */
+export type StatutSignalement = 'actif' | 'retire' | 'expire';
+
+/** Un signalement de l'utilisateur, tel qu'affiché dans « Mes signalements ». */
+export interface MonSignalement {
+  id: string;
+  type: ReportType;
+  lat: number;
+  lng: number;
+  createdAt: number; // ms
+  expiresAt: number; // ms
+  confirmations: number;
+  infirmations: number;
+  verif?: VerifInfo;
+  statut: StatutSignalement;
+}
+
+export function statutSignalement(
+  s: Pick<Signalement, 'expiresAt' | 'infirmations'>,
+  now = Date.now(),
+): StatutSignalement {
+  if (!s.expiresAt || s.expiresAt.toMillis() <= now) return 'expire';
+  if ((s.infirmations ?? 0) >= REPORT_REMOVE_AT) return 'retire';
+  return 'actif';
+}
+
+/** Documents Firestore -> liste affichable, les plus récents d'abord (tri ici : pas d'index composite à créer). */
+export function versMesSignalements(docs: (Signalement & { id: string })[], now = Date.now()): MonSignalement[] {
+  return docs
+    .filter((s) => typeof s.lat === 'number' && typeof s.lng === 'number')
+    .map((s) => ({
+      id: s.id,
+      type: s.type,
+      lat: s.lat,
+      lng: s.lng,
+      createdAt: s.createdAt?.toMillis?.() ?? 0,
+      expiresAt: s.expiresAt?.toMillis?.() ?? 0,
+      confirmations: Math.max(0, s.confirmations ?? 0),
+      infirmations: Math.max(0, s.infirmations ?? 0),
+      verif: s.verif,
+      statut: statutSignalement(s, now),
+    }))
+    .sort((a, b) => b.createdAt - a.createdAt);
+}
+
+/** Tout ce que le Profil affiche, lu en une fois. */
+export interface ProfilDonnees {
+  stats: ProfilStats;
+  signalements: MonSignalement[];
+}
 
 /** Calcul pur (testé à part) à partir des documents lus dans Firestore. */
 export function calculerStats(reports: ReportLite[], votes: VoteLite[], now = Date.now()): ProfilStats {
   return {
     publies: reports.length,
-    actifs: reports.filter((r) => r.expiresAt && r.expiresAt.toMillis() > now).length,
+    actifs: reports.filter((r) => statutSignalement(r, now) === 'actif').length,
     confirmationsRecues: reports.reduce((n, r) => n + Math.max(0, r.confirmations ?? 0), 0),
     confirmationsDonnees: votes.filter((v) => v.value === 'confirm').length,
     infirmationsDonnees: votes.filter((v) => v.value === 'infirm').length,
@@ -49,14 +100,15 @@ export class StatsService {
    * (requête « collection group » sur votes, champ uid ; voir firestore.rules et firestore.indexes.json).
    * Lecture forcée depuis le serveur : hors ligne, une erreur plutôt qu'un cache vide affiché comme « 0 ».
    */
-  async load(uid: string): Promise<ProfilStats> {
+  async load(uid: string): Promise<ProfilDonnees> {
     const [reports, votes] = await Promise.all([
       this.run(() => getDocsFromServer(query(collection(this.fs, COLLECTIONS.signalements), where('authorId', '==', uid)))),
       this.run(() => getDocsFromServer(query(collectionGroup(this.fs, 'votes'), where('uid', '==', uid)))),
     ]);
-    return calculerStats(
-      reports.docs.map((d) => d.data() as ReportLite),
-      votes.docs.map((d) => d.data() as VoteLite),
-    );
+    const docs = reports.docs.map((d) => ({ ...(d.data() as Signalement), id: d.id }));
+    return {
+      stats: calculerStats(docs, votes.docs.map((d) => d.data() as VoteLite)),
+      signalements: versMesSignalements(docs),
+    };
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculerStats, estNouveau } from './stats.service';
+import { calculerStats, estNouveau, statutSignalement, versMesSignalements } from './stats.service';
 
 const ts = (ms: number) => ({ toMillis: () => ms }) as never;
 const NOW = 1_800_000_000_000;
@@ -40,5 +40,30 @@ describe('calculerStats', () => {
 
   it('ignore un compteur négatif (donnée corrompue)', () => {
     expect(calculerStats([{ expiresAt: ts(NOW), confirmations: -4 }], [], NOW).confirmationsRecues).toBe(0);
+  });
+});
+
+describe('Mes signalements', () => {
+  const doc = (id: string, created: number, expires: number, extra: object = {}) =>
+    ({ id, type: 'boue', lat: 36.9, lng: 10.18, authorId: 'u', createdAt: ts(created), expiresAt: ts(expires), ...extra }) as never;
+
+  it('statut : actif, retiré (3 « Infirmer ») ou expiré', () => {
+    expect(statutSignalement({ expiresAt: ts(NOW + 1000), infirmations: 0 }, NOW)).toBe('actif');
+    expect(statutSignalement({ expiresAt: ts(NOW + 1000), infirmations: 3 }, NOW)).toBe('retire');
+    expect(statutSignalement({ expiresAt: ts(NOW - 1000), infirmations: 3 }, NOW)).toBe('expire');
+  });
+
+  it('les plus récents d’abord, avec le verdict de l’IA', () => {
+    const l = versMesSignalements([
+      doc('a', NOW - 5000, NOW + 1000),
+      doc('b', NOW - 1000, NOW - 10, { verif: { statut: 'conforme' }, confirmations: 2 }),
+    ], NOW);
+    expect(l.map((s) => s.id)).toEqual(['b', 'a']);
+    expect(l[0]).toMatchObject({ statut: 'expire', confirmations: 2, verif: { statut: 'conforme' } });
+    expect(l[1].statut).toBe('actif');
+  });
+
+  it('un signalement retiré ne compte pas comme actif dans les stats', () => {
+    expect(calculerStats([{ expiresAt: ts(NOW + 1000), confirmations: 0, infirmations: 3 }], [], NOW).actifs).toBe(0);
   });
 });

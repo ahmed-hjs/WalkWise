@@ -54,9 +54,9 @@ export class ProfilPage {
   private async loadStats(uid: string) {
     this.statsState.set('loading');
     try {
-      const s = await this.statsSvc.load(uid);
+      const d = await this.statsSvc.load(uid);
       if (this.auth.me()?.uid !== uid) return;
-      this.stats.set(s);
+      this.stats.set(d.stats);
       this.statsState.set('ok');
     } catch (e) {
       console.error(e);
