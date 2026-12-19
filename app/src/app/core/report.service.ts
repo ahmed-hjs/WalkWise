@@ -11,6 +11,7 @@ import { haversine } from './itinerary.service';
 import { COLLECTIONS, NotifAdmin, REPORT_REMOVE_AT, REPORT_TTL_HOURS, ReportType, Signalement, Vote } from './models';
 import { devHost } from './dev-host';
 import { VERIF } from './verif.config';
+import { useEmulators } from './firebase.config';
 import { WALKWISE } from './walkwise.config';
 
 export type VoteValue = 'confirm' | 'infirm';
@@ -63,7 +64,7 @@ export type VerifResult =
 
 /** Adresse du serveur de vérification (même hôte que les émulateurs en développement). */
 export function verifUrl(): string {
-  if (VERIF.prodUrl && !(WALKWISE.useEmulators && isDevMode())) return VERIF.prodUrl.replace(/\/$/, '');
+  if (!useEmulators()) return VERIF.prodUrl.replace(/\/$/, '');
   return `http://${devHost()}:${VERIF.devPort}`;
 }
 

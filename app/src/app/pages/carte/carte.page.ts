@@ -13,6 +13,7 @@ import {
 import { Geolocation } from '@capacitor/geolocation';
 import { WALKWISE } from '../../core/walkwise.config';
 import { devHost, setDevHost } from '../../core/dev-host';
+import { useEmulators } from '../../core/firebase.config';
 import { AuthService } from '../../core/auth.service';
 import { COLLECTIONS, NotifAdmin, PointEauRepos, ReportType, Signalement, ZoneOmbre } from '../../core/models';
 import { IconName, svg } from '../../core/icons';
@@ -1367,7 +1368,7 @@ export class CartePage implements OnInit, OnDestroy {
   demoActive = computed(() => this.mode() !== 'normal' || this.demoWalk());
 
   /** Téléphone relié aux émulateurs de l'ordinateur : l'adresse de l'ordinateur est modifiable ici. */
-  readonly devHostEditable = Capacitor.isNativePlatform() && WALKWISE.useEmulators && isDevMode();
+  readonly devHostEditable = Capacitor.isNativePlatform() && useEmulators();
   devHostValue = devHost();
   applyDevHost(v: string) {
     setDevHost(v);
