@@ -90,9 +90,10 @@
       <div class="notif-sheet" role="dialog" aria-label="Signalements contestés">
         <div class="ns-head">
           <b>Signalements contestés</b>
-          <button type="button" class="round-btn small" aria-label="Fermer" (click)="contestesOpen.set(false)"><ww-icon name="close" [size]="20" /></button>
+          <button type="button" class="round-btn small" aria-label="Fermer" (click)="fermerContestes()"><ww-icon name="close" [size]="20" /></button>
         </div>
         <div class="ns-list">
+          <p class="ns-hint">« Garder » efface les « Infirmer » et remet le signalement sur la carte. « Supprimer » le retire définitivement.</p>
           @for (r of contestesList(); track r.id) {
             <div class="ns-item">
               <div class="ns-top">
@@ -104,12 +105,16 @@
               @if (r.verif) { <span class="ns-verdict" [class]="'v-' + r.verif.statut">{{ verdictLabel[r.verif.statut] || r.verif.statut }}</span> }
               <div class="ns-actions">
                 <button type="button" class="mini" (click)="contVoir(r)">Voir</button>
-                <button type="button" class="mini keep" [disabled]="contBusy() === r.id" (click)="contGarder(r)">Garder</button>
-                <button type="button" class="mini danger" [disabled]="contBusy() === r.id" (click)="contSupprimer(r)">
-                  <ww-icon name="trash" [size]="18" /> Supprimer
+                <button type="button" class="mini keep" [class.armed]="estArme(r, 'garder')" [disabled]="contBusy() === r.id" (click)="contGarder(r)">
+                  {{ contBusy() === r.id ? 'Patientez…' : estArme(r, 'garder') ? 'Confirmer : garder ?' : 'Garder' }}
+                </button>
+                <button type="button" class="mini danger" [class.armed]="estArme(r, 'supprimer')" [disabled]="contBusy() === r.id" (click)="contSupprimer(r)">
+                  <ww-icon name="trash" [size]="18" /> {{ estArme(r, 'supprimer') ? 'Confirmer la suppression ?' : 'Supprimer' }}
                 </button>
               </div>
             </div>
+          } @empty {
+            <p class="ns-empty">Plus aucun signalement contesté. 👍</p>
           }
         </div>
       </div>

@@ -419,6 +419,9 @@ button { font-family: inherit; cursor: pointer; border: 0; background: none; pad
     &.v-retire { background: #FEE2E2; color: #B91C1C; }
   }
   .ns-votes { font-size: 14px; color: var(--ww-ink); }
+  .ns-hint { margin: 8px 0 2px; font-size: 13px; color: var(--ww-muted); }
+  .ns-empty { margin: 14px 0; text-align: center; color: var(--ww-muted); }
+  .ns-actions { flex-wrap: wrap; }
   .ns-raison { margin: 0; font-size: 14px; color: var(--ww-ink); }
   .ns-meta { color: var(--ww-muted); font-size: 13px; }
   .ns-actions { display: flex; gap: 8px; margin-top: 2px; }
@@ -426,7 +429,8 @@ button { font-family: inherit; cursor: pointer; border: 0; background: none; pad
     display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 18px;
     border: 1px solid var(--ww-line); background: #fff; font: inherit; font-size: 14px; font-weight: 700; color: var(--ww-ink);
     &.danger { color: #B91C1C; border-color: #FECACA; }
-    &.keep { color: #166534; border-color: #BBF7D0; }
+    &.keep { color: #166534; border-color: #BBF7D0; &.armed { background: #166534; color: #fff; } }
+    &.danger.armed { background: #B91C1C; border-color: #B91C1C; color: #fff; }
     &:disabled { opacity: 0.6; }
   }
 }

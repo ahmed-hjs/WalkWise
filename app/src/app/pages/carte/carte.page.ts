@@ -121,6 +121,9 @@ export class CartePage implements OnInit, OnDestroy {
   private valides = signal<Signalement[]>([]);
   contestesOpen = signal(false);
   contBusy = signal('');
+  /** Confirmation en deux temps : le premier toucher arme l'action, le second l'exécute. */
+  contArme = signal<{ id: string; action: 'garder' | 'supprimer' } | null>(null);
+  private contArmeTimer?: ReturnType<typeof setTimeout>;
   contestesList = computed(() => (this.isAdmin() ? contestes(this.valides(), this.now().getTime()) : []));
   readonly isRemoved = isRemoved;
 
@@ -129,14 +132,38 @@ export class CartePage implements OnInit, OnDestroy {
     return min < 1 ? 'à l’instant' : min < 60 ? `il y a ${min} min` : `il y a ${Math.round(min / 60)} h`;
   }
 
-  contVoir(r: Signalement) {
+  /** true si l'action peut partir (second toucher) ; sinon arme l'action pendant 4 s. */
+  private contConfirme(r: Signalement, action: 'garder' | 'supprimer'): boolean {
+    const a = this.contArme();
+    if (a && a.id === r.id && a.action === action) {
+      this.contArme.set(null);
+      clearTimeout(this.contArmeTimer);
+      return true;
+    }
+    this.contArme.set({ id: r.id ?? '', action });
+    clearTimeout(this.contArmeTimer);
+    this.contArmeTimer = setTimeout(() => this.contArme.set(null), 4000);
+    return false;
+  }
+
+  estArme(r: Signalement, action: 'garder' | 'supprimer'): boolean {
+    const a = this.contArme();
+    return !!a && a.id === r.id && a.action === action;
+  }
+
+  fermerContestes() {
     this.contestesOpen.set(false);
+    this.contArme.set(null);
+  }
+
+  contVoir(r: Signalement) {
+    this.fermerContestes();
     if (!isRemoved(r)) this.openReport(r);
     else this.map.flyTo([r.lat, r.lng], 18);
   }
 
   async contGarder(r: Signalement) {
-    if (this.contBusy()) return;
+    if (this.contBusy() || !this.contConfirme(r, 'garder')) return;
     this.contBusy.set(r.id ?? 'x');
     try {
       await this.reportSvc.garder(r);
@@ -150,7 +177,7 @@ export class CartePage implements OnInit, OnDestroy {
   }
 
   async contSupprimer(r: Signalement) {
-    if (this.contBusy()) return;
+    if (this.contBusy() || !this.contConfirme(r, 'supprimer')) return;
     this.contBusy.set(r.id ?? 'x');
     try {
       await this.reportSvc.remove(r);

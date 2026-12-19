@@ -32,6 +32,7 @@ button { font-family: inherit; cursor: pointer; border: 0; background: none; pad
     &.ok { background: #ECFDF5; color: var(--ww-shade-ink); }
     &.grey { color: #374151; }
     &.amber { background: var(--ww-sun-soft); color: var(--ww-sun-ink); }
+    &.admin { background: #EFF6FF; color: #1E3A8A; }
   }
 }
 
