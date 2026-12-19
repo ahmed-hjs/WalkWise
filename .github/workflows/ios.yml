@@ -45,6 +45,13 @@ jobs:
           npx ng build --configuration ${{ inputs.build }}
           npx cap sync ios
 
+      - name: "Production : https uniquement (retire les exceptions des émulateurs)"
+        if: ${{ inputs.build == 'production' }}
+        working-directory: app/ios/App/App
+        run: |
+          /usr/libexec/PlistBuddy -c "Delete :NSAppTransportSecurity" Info.plist 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Delete :NSLocalNetworkUsageDescription" Info.plist 2>/dev/null || true
+
       - name: Connexion Google (GoogleService-Info.plist et adresse de retour)
         working-directory: app/ios/App/App
         run: |

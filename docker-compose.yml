@@ -28,7 +28,7 @@ services:
       - "4500:4500"   # Logging
       - "8080:8080"   # Firestore
       - "9099:9099"   # Auth
-    command: ["firebase", "emulators:start", "--project", "demo-walkwise", "--import=./emulator-data", "--export-on-exit=./emulator-data"]
+    command: ["firebase", "emulators:start", "--only", "auth,firestore", "--project", "demo-walkwise", "--import=./emulator-data", "--export-on-exit=./emulator-data"]
     tty: true
     stdin_open: true
 

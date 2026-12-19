@@ -1,13 +1,16 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
+// Build de développement (émulateurs Firebase et serveur de vérification en http sur l'ordinateur) :
+//   WALKWISE_DEV=1 npx cap sync   (ou : npm run cap:dev)
+// Sans cette variable (npm run cap:prod), l'app de production n'autorise que le https.
+const dev = process.env['WALKWISE_DEV'] === '1';
+
 const config: CapacitorConfig = {
   appId: 'tn.supcom.walkwise',
   appName: 'WalkWise',
   webDir: 'www',
-  // Dev : les émulateurs Firebase sont en http://, alors que l'app est servie en https://localhost.
-  // À retirer (ou passer à false) pour une version de production.
-  server: { androidScheme: 'https', cleartext: true },
-  android: { allowMixedContent: true },
+  server: dev ? { androidScheme: 'https', cleartext: true } : { androidScheme: 'https' },
+  android: { allowMixedContent: dev },
   ios: {
     // La connexion Google native exige ios/App/App/GoogleService-Info.plist (vrai projet Firebase) :
     // sans ce fichier, le plugin FirebaseAuthentication ferait planter l'app au démarrage.
