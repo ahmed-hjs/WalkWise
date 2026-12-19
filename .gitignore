@@ -13,3 +13,8 @@ data/osm/overture-batiments.geojson
 verif/.dev.vars
 verif/node_modules/
 verif/.wrangler/
+
+# Clés de compte de service Firebase (jamais dans Git)
+secrets/
+*-firebase-adminsdk-*.json
+service-account*.json
