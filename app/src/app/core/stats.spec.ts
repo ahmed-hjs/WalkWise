@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculerStats, estNouveau, statutSignalement, versMesSignalements } from './stats.service';
+import { calculerStats, estNouveau, filtrerMesSignalements, statutSignalement, versMesSignalements } from './stats.service';
 
 const ts = (ms: number) => ({ toMillis: () => ms }) as never;
 const NOW = 1_800_000_000_000;
@@ -65,5 +65,16 @@ describe('Mes signalements', () => {
 
   it('un signalement retiré ne compte pas comme actif dans les stats', () => {
     expect(calculerStats([{ expiresAt: ts(NOW + 1000), confirmations: 0, infirmations: 3 }], [], NOW).actifs).toBe(0);
+  });
+
+  it('filtre : actifs / terminés (expirés et retirés)', () => {
+    const l = versMesSignalements([
+      doc('a', NOW - 3, NOW + 1000),
+      doc('b', NOW - 2, NOW - 1),
+      doc('c', NOW - 1, NOW + 1000, { infirmations: 3 }),
+    ], NOW);
+    expect(filtrerMesSignalements(l, 'tous')).toHaveLength(3);
+    expect(filtrerMesSignalements(l, 'actifs').map((s) => s.id)).toEqual(['a']);
+    expect(filtrerMesSignalements(l, 'termines').map((s) => s.id)).toEqual(['c', 'b']);
   });
 });

@@ -55,6 +55,14 @@ h1 { margin: 0; font-size: 36px; font-weight: 800; color: var(--ww-ink); }
 // Mes signalements
 .mine {
   h2 { margin: 0 0 6px; font-size: 19px; font-weight: 800; color: var(--ww-ink); }
+  .ms-seg { display: flex; gap: 6px; margin: 6px 0 4px; overflow-x: auto;
+    button { flex: none; height: 36px; padding: 0 12px; border-radius: 18px; border: 1.5px solid var(--ww-line); background: #fff;
+      font-size: 14px; font-weight: 700; color: var(--ww-muted); &.on { background: var(--ww-ink); border-color: var(--ww-ink); color: #fff; } } }
+  .ms-empty { margin: 10px 0 0; font-size: 15px; color: var(--ww-muted); }
+  .ms-more { width: 100%; margin-top: 8px; height: 44px; border-radius: 22px; border: 1.5px solid var(--ww-line); font-size: 15px; font-weight: 700; color: var(--ww-ink); }
+  .ms-raison { font-style: italic; }
+  .ms-go { flex: none; align-self: center; color: var(--ww-muted); }
+  .ms-item.go { cursor: pointer; }
   .ms-list { list-style: none; margin: 0; padding: 0; }
   .ms-item { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid var(--ww-line); }
   .ms-item:last-child { border-bottom: 0; padding-bottom: 0; }

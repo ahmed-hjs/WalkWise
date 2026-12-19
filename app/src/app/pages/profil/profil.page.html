@@ -48,9 +48,18 @@
       @if (mesSignalements().length) {
         <section class="card mine" aria-label="Mes signalements">
           <h2>Mes signalements</h2>
+          <div class="ms-seg" role="tablist" aria-label="Filtrer mes signalements">
+            <button type="button" role="tab" [class.on]="msFiltre() === 'tous'" [attr.aria-selected]="msFiltre() === 'tous'" (click)="setMsFiltre('tous')">Tous · {{ msCompte('tous') }}</button>
+            <button type="button" role="tab" [class.on]="msFiltre() === 'actifs'" [attr.aria-selected]="msFiltre() === 'actifs'" (click)="setMsFiltre('actifs')">Actifs · {{ msCompte('actifs') }}</button>
+            <button type="button" role="tab" [class.on]="msFiltre() === 'termines'" [attr.aria-selected]="msFiltre() === 'termines'" (click)="setMsFiltre('termines')">Terminés · {{ msCompte('termines') }}</button>
+          </div>
+          @if (!msFiltres().length) {
+            <p class="ms-empty">{{ msFiltre() === 'actifs' ? 'Aucun de tes signalements n’est sur la carte en ce moment.' : 'Rien ici pour l’instant.' }}</p>
+          }
           <ul class="ms-list">
-            @for (r of mesSignalements(); track r.id) {
-              <li class="ms-item">
+            @for (r of msVisibles(); track r.id) {
+              <li class="ms-item" [class.go]="r.statut === 'actif'" [attr.role]="r.statut === 'actif' ? 'button' : null"
+                [attr.tabindex]="r.statut === 'actif' ? 0 : null" (click)="voirSurCarte(r)" (keydown.enter)="voirSurCarte(r)">
                 <span class="ms-ico" [class]="'ms-ico t-' + reportUi[r.type].tone"><ww-icon [name]="reportUi[r.type].icon" [size]="22" /></span>
                 <span class="ms-txt">
                   <b>{{ reportUi[r.type].label }}</b>
@@ -59,10 +68,15 @@
                     <em class="tag" [class]="'tag s-' + r.statut">{{ statutLabel[r.statut] }}</em>
                     @if (r.verif) { <em class="tag" [class]="'tag v-' + r.verif.statut">{{ verdictLabel[r.verif.statut] }}</em> }
                   </span>
+                  @if (r.verif?.raison) { <small class="ms-raison">IA : « {{ r.verif?.raison }} »</small> }
                 </span>
+                @if (r.statut === 'actif') { <span class="ms-go" aria-hidden="true"><ww-icon name="chevron" [size]="22" /></span> }
               </li>
             }
           </ul>
+          @if (msFiltres().length > msMax()) {
+            <button type="button" class="ms-more" (click)="msMax.set(msMax() + 5)">Voir plus ({{ msFiltres().length - msMax() }})</button>
+          }
         </section>
       }
 

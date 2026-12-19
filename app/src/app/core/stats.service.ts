@@ -64,6 +64,15 @@ export function versMesSignalements(docs: (Signalement & { id: string })[], now 
     .sort((a, b) => b.createdAt - a.createdAt);
 }
 
+export type FiltreMesSignalements = 'tous' | 'actifs' | 'termines';
+
+/** Filtre de « Mes signalements » : actifs (sur la carte) ou terminés (expirés ou retirés). */
+export function filtrerMesSignalements(l: MonSignalement[], f: FiltreMesSignalements): MonSignalement[] {
+  if (f === 'actifs') return l.filter((s) => s.statut === 'actif');
+  if (f === 'termines') return l.filter((s) => s.statut !== 'actif');
+  return l;
+}
+
 /** Tout ce que le Profil affiche, lu en une fois. */
 export interface ProfilDonnees {
   stats: ProfilStats;

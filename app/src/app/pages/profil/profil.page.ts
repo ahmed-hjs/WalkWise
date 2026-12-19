@@ -1,9 +1,12 @@
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { IonContent } from '@ionic/angular';
 
 import { AuthService } from '../../core/auth.service';
-import { MonSignalement, ProfilStats, StatsService, StatutSignalement, estNouveau } from '../../core/stats.service';
-import { REPORT_UI } from '../../core/report.service';
+import {
+  FiltreMesSignalements, MonSignalement, ProfilStats, StatsService, StatutSignalement, estNouveau, filtrerMesSignalements,
+} from '../../core/stats.service';
+import { REPORT_UI, ReportService } from '../../core/report.service';
 import { VerifStatut } from '../../core/models';
 import { WwIconComponent } from '../../core/ww-icon.component';
 
@@ -34,6 +37,27 @@ export class ProfilPage {
   readonly verdictLabel: Record<VerifStatut, string> = {
     conforme: 'Photo conforme', incertain: 'Photo incertaine', non_verifie: 'Non analysée',
   };
+
+  // Filtre et pagination de « Mes signalements »
+  private readonly router = inject(Router);
+  private readonly reportSvc = inject(ReportService);
+  msFiltre = signal<FiltreMesSignalements>('tous');
+  msMax = signal(5);
+  msFiltres = computed(() => filtrerMesSignalements(this.mesSignalements(), this.msFiltre()));
+  msVisibles = computed(() => this.msFiltres().slice(0, this.msMax()));
+  msCompte = (f: FiltreMesSignalements) => filtrerMesSignalements(this.mesSignalements(), f).length;
+
+  setMsFiltre(f: FiltreMesSignalements) {
+    this.msFiltre.set(f);
+    this.msMax.set(5);
+  }
+
+  /** Signalement encore actif : on l'ouvre sur la carte (même mécanisme qu'après un envoi depuis le formulaire). */
+  voirSurCarte(r: MonSignalement) {
+    if (r.statut !== 'actif') return;
+    this.reportSvc.focus.set({ id: r.id, lat: r.lat, lng: r.lng });
+    void this.router.navigateByUrl('/tabs/carte');
+  }
 
   dateText(ms: number): string {
     if (!ms) return '';
