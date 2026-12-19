@@ -7,6 +7,7 @@ import {
   FiltreMesSignalements, MonSignalement, ProfilStats, StatsService, StatutSignalement, estNouveau, filtrerMesSignalements,
 } from '../../core/stats.service';
 import { REPORT_UI, ReportService } from '../../core/report.service';
+import { ALLURES, Allure, PrefsService } from '../../core/prefs.service';
 import { VerifStatut } from '../../core/models';
 import { WwIconComponent } from '../../core/ww-icon.component';
 
@@ -37,6 +38,10 @@ export class ProfilPage {
   readonly verdictLabel: Record<VerifStatut, string> = {
     conforme: 'Photo conforme', incertain: 'Photo incertaine', non_verifie: 'Non analysée',
   };
+
+  // ---------- Préférences (stockées sur l'appareil, avec ou sans compte) ----------
+  readonly prefs = inject(PrefsService);
+  readonly allures = Object.entries(ALLURES) as [Allure, { label: string; kmh: number }][];
 
   // Filtre et pagination de « Mes signalements »
   private readonly router = inject(Router);

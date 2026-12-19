@@ -52,6 +52,26 @@ h1 { margin: 0; font-size: 36px; font-weight: 800; color: var(--ww-ink); }
 }
 @keyframes st-pulse { 50% { opacity: 0.45; } }
 
+// Préférences
+.prefs {
+  display: flex; flex-direction: column; gap: 4px;
+  h2 { margin: 0 0 4px; font-size: 19px; font-weight: 800; color: var(--ww-ink); }
+  .pf-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--ww-line); }
+  .pf-col { display: flex; flex-direction: column; gap: 10px; padding: 10px 0 4px; }
+  .pf-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;
+    b { font-size: 17px; color: var(--ww-ink); } small { font-size: 14px; color: var(--ww-muted); } }
+  .sw { flex: none; position: relative; width: 52px; height: 32px; border-radius: 16px; background: #CBD5E1; transition: background 0.15s;
+    span { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: transform 0.15s; }
+    &.on { background: var(--ww-sun); span { transform: translateX(20px); } } }
+  .pf-seg { display: flex; gap: 6px;
+    button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 4px; border-radius: 16px;
+      border: 1.5px solid var(--ww-line); font-size: 15px; font-weight: 700; color: var(--ww-ink);
+      small { font-size: 12px; font-weight: 600; color: var(--ww-muted); }
+      &.on { background: var(--ww-ink); border-color: var(--ww-ink); color: #fff; small { color: #CBD5E1; } } } }
+  .pf-note { margin: 6px 0 0; font-size: 13px; color: var(--ww-muted); }
+}
+
 // Mes signalements
 .mine {
   h2 { margin: 0 0 6px; font-size: 19px; font-weight: 800; color: var(--ww-ink); }

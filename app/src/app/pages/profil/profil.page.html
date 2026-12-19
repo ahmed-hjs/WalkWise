@@ -148,5 +148,30 @@
       </button>
       <p class="foot">La carte, les itinéraires et la météo restent consultables sans compte.</p>
     }
+
+    <!-- ============ Préférences (sur cet appareil) ============ -->
+    <section class="card prefs" aria-label="Préférences">
+      <h2>Préférences</h2>
+      <div class="pf-row">
+        <span class="pf-txt"><b>Priorité à l’ombre</b><small>Proposer d’abord l’itinéraire le plus ombragé.</small></span>
+        <button type="button" role="switch" class="sw" [class.on]="prefs.shadePriority()" [attr.aria-checked]="prefs.shadePriority()"
+          aria-label="Priorité à l’ombre" (click)="prefs.setShadePriority(!prefs.shadePriority())"><span></span></button>
+      </div>
+      <div class="pf-row">
+        <span class="pf-txt"><b>Alertes de pluie</b><small>Prévenir la veille au soir quand de la pluie est prévue.</small></span>
+        <button type="button" role="switch" class="sw" [class.on]="prefs.rainAlerts()" [attr.aria-checked]="prefs.rainAlerts()"
+          aria-label="Alertes de pluie" (click)="prefs.setRainAlerts(!prefs.rainAlerts())"><span></span></button>
+      </div>
+      <div class="pf-col">
+        <span class="pf-txt"><b>Allure de marche</b><small>Pour les durées et l’heure d’arrivée.</small></span>
+        <div class="pf-seg" role="radiogroup" aria-label="Allure de marche">
+          @for (a of allures; track a[0]) {
+            <button type="button" role="radio" [class.on]="prefs.allure() === a[0]" [attr.aria-checked]="prefs.allure() === a[0]"
+              (click)="prefs.setAllure(a[0])">{{ a[1].label }}<small>{{ a[1].kmh }} km/h</small></button>
+          }
+        </div>
+      </div>
+      <p class="pf-note">Enregistrées sur cet appareil uniquement.</p>
+    </section>
   </div>
 </ion-content>
