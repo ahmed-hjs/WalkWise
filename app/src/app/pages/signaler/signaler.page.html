@@ -162,6 +162,9 @@
             @else if (d.verif === 'incertain') { Lieu et heure vérifiés · photo à confirmer par la communauté }
             @else { Lieu et heure vérifiés · analyse de la photo indisponible }
           </div>
+          @if (d.iaIndispo) {
+            <p class="r-note">L’analyse automatique ne répondait pas : votre signalement est publié comme « non vérifié ». Un administrateur a été prévenu et la communauté peut le confirmer.</p>
+          }
         </section>
 
         <div class="foot">

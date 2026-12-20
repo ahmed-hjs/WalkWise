@@ -136,6 +136,7 @@ h2 { margin: 22px 0 12px; font-size: 20px; font-weight: 800; color: var(--ww-ink
   }
   .r-code { font-size: 18px; font-weight: 800; color: var(--ww-muted); }
   .r-line { display: flex; align-items: center; gap: 10px; font-size: 19px; color: var(--ww-ink); ww-icon { color: var(--ww-muted); } }
+  .r-note { margin: 4px 0 0; padding: 10px 12px; border-radius: 14px; background: var(--ww-sun-soft); color: var(--ww-sun-ink); font-size: 15px; line-height: 1.4; }
   .dot { width: 14px; height: 14px; margin: 0 4px; border-radius: 50%; background: var(--ww-sun); }
 }
 

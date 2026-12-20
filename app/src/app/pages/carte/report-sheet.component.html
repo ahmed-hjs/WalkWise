@@ -23,6 +23,9 @@
     } @else {
       <span class="badge"><ww-icon name="clock" [size]="18" /> À confirmer</span>
     }
+    @if (report().verif?.statut === 'non_verifie') {
+      <span class="badge grey" title="L’IA n’a pas pu analyser la photo">Photo non analysée</span>
+    }
     @if (report().moderation?.statut === 'garde') {
       <span class="badge admin"><ww-icon name="shield" [size]="18" /> Validé par l’admin</span>
     }

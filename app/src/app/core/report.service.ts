@@ -80,7 +80,7 @@ export interface PhotoMeta {
 
 /** Réponse du serveur de vérification. */
 export type VerifResult =
-  | { statut: 'publie'; id: string; code: string; verif: { statut: string; raison?: string }; restant?: number }
+  | { statut: 'publie'; id: string; code: string; verif: { statut: string; raison?: string; ia?: 'indisponible' }; restant?: number }
   | { statut: 'reprendre' | 'refuse' | 'limite' | 'erreur'; raison: string; etape?: string };
 
 /** Adresse du serveur de vérification (même hôte que les émulateurs en développement). */

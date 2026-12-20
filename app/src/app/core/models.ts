@@ -39,6 +39,8 @@ export interface VerifInfo {
   raison?: string;
   source?: 'exif' | 'appareil'; // lieu de la photo : GPS de la photo ou position du téléphone à la prise
   distance?: number;            // m entre le lieu de la photo et le lieu signalé
+  /** 'indisponible' : l'IA n'a pas répondu (après un nouvel essai) ; publié sans analyse de la photo. */
+  ia?: 'indisponible';
 }
 
 /** Notification à l'admin : un signalement vient d'être publié (il peut le supprimer). */
@@ -53,6 +55,8 @@ export interface NotifAdmin {
   createdAt: Timestamp;
   vue: boolean;
   verdict: VerifStatut;
+  /** L'IA n'a pas répondu : photo à regarder en priorité. */
+  iaIndisponible?: boolean;
   raison?: string;
   source?: string;
   distance?: number;

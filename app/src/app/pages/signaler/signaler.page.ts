@@ -17,7 +17,7 @@ type PosKind = 'gps' | 'manual' | 'photo' | 'none';
 /** Distance maximale photo - signalement acceptée par le serveur de vérification (verif/, DISTANCE_MAX_M). */
 const PHOTO_DIST_MAX = 150;
 interface LL { lat: number; lng: number; }
-interface Done { id: string; code: string; type: ReportType; place: string; at: LL; verif: string; restant?: number; }
+interface Done { id: string; code: string; type: ReportType; place: string; at: LL; verif: string; iaIndispo?: boolean; restant?: number; }
 
 /**
  * Onglet « Signalement » : écran 6 du prototype (formulaire en 2 clics) puis écran 7 (confirmation).
@@ -251,14 +251,19 @@ export class SignalerPage implements OnDestroy {
       const res = await this.reports.create({ type, lat: pos.lat, lng: pos.lng, photo, meta: this.photoMeta });
       if (res.statut === 'publie') {
         this.retake.set('');
-        this.done.set({ id: res.id, code: res.code, type, place: this.place(), at: pos, verif: res.verif.statut, restant: res.restant });
+        this.done.set({
+          id: res.id, code: res.code, type, place: this.place(), at: pos, verif: res.verif.statut,
+          iaIndispo: res.verif.ia === 'indisponible', restant: res.restant,
+        });
         this.step.set('done');
       } else if (res.statut === 'reprendre') {
         // L'IA hésite : nouvelle photo demandée (à la 2e hésitation, le serveur publie quand même)
         this.removePhoto();
         this.retake.set(res.raison);
       } else {
-        if (res.etape) this.removePhoto();
+        // IA momentanément indisponible (serveur réglé sur « refuser ») : la photo reste valable, on la garde
+        // pour réessayer ; dans les autres refus (métadonnées, contenu), il faut une nouvelle photo.
+        if (res.etape && res.etape !== 'ia_indisponible') this.removePhoto();
         this.error.set(res.raison);
       }
     } catch (e) {

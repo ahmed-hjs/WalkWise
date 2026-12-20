@@ -67,6 +67,7 @@
                 <small>{{ agoText(n) }}</small>
               </div>
               <span class="ns-verdict" [class]="'v-' + n.verdict">{{ verdictLabel[n.verdict] || n.verdict }}</span>
+              @if (n.iaIndisponible) { <span class="ns-verdict v-retire">À regarder : l’IA n’a pas répondu</span> }
               @if (n.raison) { <p class="ns-raison">« {{ n.raison }} »</p> }
               <small class="ns-meta">
                 {{ n.auteur || 'Utilisateur' }} · photo à {{ n.distance ?? '?' }} m du lieu
