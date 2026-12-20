@@ -18,3 +18,6 @@ verif/.wrangler/
 secrets/
 *-firebase-adminsdk-*.json
 service-account*.json
+
+# Fichiers système du Mac
+.DS_Store

@@ -1,357 +1,392 @@
 # WalkWise Tunisia
 
-Application mobile qui aide les piétons à choisir leur trajet selon la **chaleur (ombre)**, la **pluie**, les **inondations** et les **signalements de la communauté**.
+**Marcher à l'ombre, au sec et en sécurité.** WalkWise est une application mobile qui propose aux piétons l'itinéraire le plus **confortable**, et pas seulement le plus court : à l'ombre quand il fait chaud, en évitant les flaques et les zones inondées quand il pleut, en tenant compte des obstacles signalés par la communauté.
 
 Projet **Mobile Dev Project**, SUP'COM. Zone pilote : **Technopôle d'El Ghazala** (Ariana).
+Équipe : Ahmed Haj Said, Nou, Rawand, Anas, Chayma.
 
-Équipe : _à compléter_
-
----
-
-## 1. État actuel de la version
-
-Cette version est un **prototype web de l'écran Carte**, exécuté dans Docker. Il n'y a pas encore de build Android.
-
-| Fonctionnalité | État |
+| | |
 |---|---|
-| Écran **Carte** (Leaflet + OpenStreetMap, centrée sur El Ghazala) | Fait |
-| Recherche d'une destination (Nominatim, limitée à ~4 km autour de la zone pilote) | Fait |
-| Bouton « Ma position » (géolocalisation) | Fait |
-| Filtres : Eau et repos, Signalements, Ombre | Fait |
-| Points d'eau et de repos, zones d'ombre (lecture depuis Firestore) | Fait (données d'exemple, à remplacer par un relevé terrain) |
-| Affichage des signalements actifs (non expirés) | Fait (aucun signalement n'existe tant que le formulaire n'est pas codé) |
-| Firebase Auth + Firestore (émulateurs locaux) et règles de sécurité | Fait |
-| Onglets **Signalement**, **Météo**, **Profil** | Pages vides (placeholders) |
-| Connexion (email et Google) | Fait (Google natif sur Android via `@capacitor-firebase/authentication`, nécessite un vrai projet Firebase, pas les émulateurs) |
-| Mode administrateur : ajout / suppression de points d'eau, de repos et de zones d'ombre depuis la carte | Fait (compte `ahmed.hajsaid@supcom.tn`, email vérifié) |
-| Formulaire de signalement, confirmer / infirmer | À faire |
-| Itinéraires rapide / confortable (OpenRouteService) et score d'ombre | Fait : score d'ombre calculé (bâtiments et arbres OSM + soleil, section 10 ter) dès que `batiments.json` est généré ; sinon estimation horaire |
-| Météo et mode pluie (Open-Meteo) | À faire |
-| Alertes de pluie (Firebase FCM) | À faire |
-| Build et test sur Android (Capacitor + Android Studio) | À faire |
+| **Essayer l'app en ligne** | https://walkwise-tunisia.web.app (même code que les apps Android et iPhone) |
+| **Code source** | https://github.com/ahmed-hjs/WalkWise |
+| **APK Android** | fourni avec le dépôt du projet (`app-release.apk`) |
 
 ---
 
-## 2. Stack technique
+## Sommaire
+
+1. [Fonctionnalités](#1-fonctionnalités)
+2. [Architecture](#2-architecture)
+3. [Technologies](#3-technologies)
+4. [Structure du dépôt](#4-structure-du-dépôt)
+5. [Prérequis](#5-prérequis)
+6. [Frontend : installation et exécution](#6-frontend--installation-et-exécution)
+7. [Backend : installation et exécution](#7-backend--installation-et-exécution)
+8. [API](#8-api)
+9. [Données](#9-données)
+10. [Tests](#10-tests)
+11. [Menu Démo (présentation)](#11-menu-démo-présentation)
+12. [Configuration et secrets](#12-configuration-et-secrets)
+13. [Dépannage](#13-dépannage)
+14. [Limites connues et suite du projet](#14-limites-connues-et-suite-du-projet)
+
+---
+
+## 1. Fonctionnalités
+
+| Fonction | Détail |
+|---|---|
+| **Carte** | Leaflet + OpenStreetMap, centrée sur El Ghazala. Couches : points d'eau, bancs et abris ; signalements ; zones d'ombre ; zones de pluie (flaques, boue), affichées quand il pleut. Passage progressif en mode nuit au coucher du soleil. |
+| **Itinéraires** | Deux tracés comparés : **le plus court** et **le plus confortable**, avec durée, part d'ombre et score sur 10. Curseur d'heure de départ (maintenant à +10 h, à la minute) : les ombres portées des bâtiments, les scores et l'éclairage de la carte suivent en direct. |
+| **Calcul de l'ombre** | Lancer de rayons à partir de la position du soleil (SunCalc) et de 16 600 bâtiments et arbres (OpenStreetMap + Overture Maps), embarqués dans l'app : calcul instantané, sans réseau. |
+| **Pluie et chaleur** | Par temps de pluie (prévision ≥ 60 %), l'itinéraire contourne les zones de flaques et de boue relevées sur le terrain et les inondations signalées. Par forte chaleur (≥ 35 °C), l'ombre et les points d'eau comptent davantage. |
+| **Navigation guidée** | Instructions en français (« Dans 120 m, tournez à droite »), temps restant, heure d'arrivée, ombre des 200 prochains mètres, alerte et recalcul en cas d'écart, écran d'arrivée. |
+| **Météo** | Open-Meteo heure par heure : température, ressenti, UV, pluie, vent, nuages. Dernière météo gardée hors ligne. |
+| **Signalements** | Zone inondée, boue, trottoir bloqué, plein soleil. Photo **prise sur place**, vérifiée par le serveur (date et lieu de la photo, limite de 5 par jour, analyse du contenu par l'IA Gemini) avant publication. Valables 24 h, prolongés par chaque confirmation, retirés après 3 « Infirmer ». |
+| **Comptes** | E-mail et mot de passe, ou Google (Android, iPhone, web). Profil : statistiques, « Mes signalements », préférences (priorité à l'ombre, alertes de pluie, allure de marche). |
+| **Alertes de pluie** | Notification locale la veille à 18 h pour chaque jour de pluie des 7 prochains jours (app Android et iPhone). |
+| **Administration** | Ajouter, modifier et supprimer points d'eau, zones d'ombre et zones de pluie ; liste des nouveaux signalements ; liste des signalements contestés, à garder ou supprimer. |
+| **Hors ligne** | Bandeau « Hors ligne », dernières données de la carte et de la météo conservées, recherche, envoi et votes bloqués avec un message clair. |
+
+---
+
+## 2. Architecture
+
+```
+   App (Ionic + Angular, empaquetée par Capacitor)          Android · iPhone · navigateur
+     │  calcul d'ombre, choix d'itinéraire, navigation : dans l'app (bâtiments embarqués)
+     │
+     ├── Firebase Authentication ........ comptes (e-mail, Google)
+     ├── Cloud Firestore (SDK, temps réel) points d'eau, zones, signalements, votes, notifications admin
+     │        └── règles de sécurité = logique métier côté serveur (droits, validation, compteurs de votes)
+     ├── Serveur de vérification ........ POST /signalements (Cloudflare Worker, écrit par l'équipe)
+     │        └── jeton Firebase → limite par jour → métadonnées de la photo → IA Gemini → écriture Firestore
+     └── API externes .................... OpenRouteService (tracés piétons), Open-Meteo (météo),
+                                            Nominatim (recherche d'adresse), tuiles OpenStreetMap
+```
+
+Le backend est **serverless** :
+
+- **Firebase** fournit l'authentification et la base de données. Les **règles Firestore** (`firestore.rules`) appliquent les règles métier côté serveur : un vote par personne, des compteurs qui ne peuvent changer que d'une unité, l'écriture des données réservée à l'admin, et la publication d'un signalement interdite hors du serveur de vérification.
+- **Le serveur de vérification** (`verif/`) est le code serveur écrit par l'équipe. Il est le seul à pouvoir publier un signalement.
+
+**Communication frontend - backend :**
+
+| Canal | Utilisé pour | Sécurité |
+|---|---|---|
+| SDK Firebase (WebSocket / gRPC-web) | Lecture en temps réel (carte, votes, notifications), votes, données admin | Jeton d'identité Firebase + règles Firestore |
+| HTTPS `POST /signalements` (JSON) | Envoi d'un signalement avec sa photo | En-tête `Authorization: Bearer <jeton Firebase>`, vérifié par le serveur |
+| HTTPS (REST) vers les API externes | Itinéraires, météo, recherche | Clé OpenRouteService ; Open-Meteo et Nominatim sans clé |
+
+---
+
+## 3. Technologies
 
 | Besoin | Outil |
 |---|---|
-| App mobile | Ionic 9 + Angular 22 (composants standalone) + Capacitor |
-| Carte | Leaflet **1.9.4** + OpenStreetMap |
-| Recherche de lieux | Nominatim (OpenStreetMap) |
-| Géolocalisation | `@capacitor/geolocation` |
-| Backend | Firebase : Authentication + Firestore |
-| Environnement de développement | Docker (Node, Ionic CLI, Firebase CLI, Java pour l'émulateur Firestore) |
+| Frontend | **Ionic 9 + Angular 22** (composants standalone, signaux), **Capacitor 8** pour Android et iOS |
+| Carte | Leaflet 1.9 + tuiles OpenStreetMap |
+| Position du soleil | SunCalc (calcul local) |
+| Bâtiments et arbres | OpenStreetMap + Overture Maps, extraits par `scripts/extraire-batiments.mjs` |
+| Base de données et comptes | Firebase : Authentication + Cloud Firestore |
+| Serveur de vérification | Cloudflare Workers (JavaScript), Google Gemini (analyse des photos) |
+| Itinéraires piétons | OpenRouteService (profil foot-walking, instructions en français) |
+| Météo | Open-Meteo |
+| Recherche d'adresse | Nominatim (OpenStreetMap) |
+| Notifications | `@capacitor/local-notifications` (alertes de pluie) |
+| Tests | Vitest (app), `node:test` (serveur) |
+| Outils | Docker (environnement de développement), émulateurs Firebase, GitHub Actions (compilation iPhone), Firebase Hosting (site web) |
 
-Points d'attention sur les versions :
-
-- **Ionic 9** : les composants s'importent depuis `@ionic/angular` (et non `@ionic/angular/standalone`, qui n'existe plus).
-- **AngularFire 22** est utilisé en version candidate (`@angular/fire@next`) car la version stable 21 ne supporte pas Angular 22. `firebase` doit être en version 12.18.0 ou plus.
-- **Ne pas passer à Leaflet 2** : le code utilise la syntaxe de Leaflet 1 (`L.map`, `L.marker`, etc.).
-- Les tuiles OpenStreetMap et Nominatim sont adaptés au développement. Leurs politiques d'usage imposent des limites pour une vraie diffusion.
-
----
-
-## 3. Prérequis
-
-- **Docker Desktop récent** (Mac, Windows ou Linux), avec la commande **`docker compose`** (avec un espace). Les très anciennes versions (par exemple Docker 19.03) ne l'ont pas : mets Docker Desktop à jour.
-- **Git**.
-- Un navigateur basé sur Chrome (pour la vue téléphone des outils de développement).
-
-Rien d'autre à installer : Node, Ionic et la Firebase CLI sont dans l'image Docker.
-
-Ports utilisés (ils doivent être libres) : `8100`, `4000`, `4400`, `4500`, `8080`, `9099`.
+Tous ces services sont utilisés dans leur offre **gratuite**, sans carte bancaire.
 
 ---
 
-## 4. Lancer le projet (rejoindre le projet)
+## 4. Structure du dépôt
 
-Dans le dossier du projet :
+```
+WalkWise/
+├── README.md
+├── Dockerfile, docker-compose.yml   # environnement de développement (app, émulateurs, serveur)
+├── firebase.json, .firebaserc       # émulateurs, hébergement du site, projet de production (alias prod)
+├── firestore.rules                  # règles de sécurité de la base
+├── firestore.indexes.json
+├── data/                            # données de départ (source de vérité, chargées par seed.mjs)
+│   ├── points_eau_repos.json        # points d'eau, bancs, abris
+│   ├── zones_ombre.json             # zones d'ombre ajoutées à la main
+│   └── zones_pluie.json             # zones de flaques et de boue par temps de pluie
+├── scripts/
+│   ├── seed.mjs                     # charge data/*.json dans l'émulateur ou le vrai projet
+│   └── extraire-batiments.mjs       # bâtiments et arbres -> app/src/assets/ombre/batiments.json
+├── verif/                           # BACKEND : serveur de vérification (Cloudflare Worker)
+│   ├── src/index.js
+│   ├── test/verif.test.js
+│   └── wrangler.toml
+├── docs/ios.md                      # installer l'app sur iPhone (Sideloadly)
+├── .github/workflows/ios.yml        # compilation de l'app iPhone sur un Mac de GitHub
+└── app/                             # FRONTEND : application Ionic + Angular
+    ├── android/, ios/               # projets natifs (Capacitor)
+    ├── capacitor.config.ts
+    └── src/
+        ├── assets/ombre/batiments.json
+        └── app/
+            ├── core/                # services : ombre, itinéraires, navigation, météo, signalements,
+            │                        # statistiques, préférences, alertes, démo, configuration Firebase
+            ├── pages/               # carte, signaler, meteo, profil
+            └── tabs/                # barre d'onglets
+```
+
+---
+
+## 5. Prérequis
+
+- **Docker Desktop** récent (commande `docker compose`) et **Git**. Node, Ionic et la Firebase CLI sont dans l'image Docker.
+- Pour l'app Android : **Android Studio** (SDK et JDK fournis).
+- Pour mettre en ligne (production) : **Node.js 22+** sur l'ordinateur (commandes `npx`), et l'accès au projet Firebase et au compte Cloudflare.
+- Ports libres en local : `8100` (app), `4000` (interface des émulateurs), `8080` (Firestore), `9099` (Auth), `8787` (serveur de vérification).
+
+---
+
+## 6. Frontend : installation et exécution
+
+### 6.1 En local (développement, avec les émulateurs)
 
 ```bash
-# 1) Récupérer le projet
 git clone https://github.com/ahmed-hjs/WalkWise
-cd walkwise
+cd WalkWise
 
-# 2) Installer les dépendances de l'app (une seule fois, quelques minutes)
+# Dépendances de l'app (une fois, quelques minutes)
 docker compose run --rm -w /workspace/app dev npm install
 
-# 3) Démarrer l'app et les émulateurs Firebase (laisser ce terminal ouvert)
-docker compose up dev firebase
+# App + émulateurs Firebase + serveur de vérification (laisser ce terminal ouvert)
+docker compose up firebase verif dev
 ```
 
-Attends dans les logs le message `Application bundle generation complete`, sans `ERROR`. Le premier démarrage prend une à deux minutes.
-
-Dans un **deuxième terminal**, dans le même dossier, remplis la base locale :
+Dans un deuxième terminal, chargez les données de départ dans l'émulateur :
 
 ```bash
-# 4) Charger les points d'eau/repos et les zones d'ombre
 docker compose run --rm -w /workspace dev node scripts/seed.mjs
 ```
-
-Ouvre ensuite :
 
 | Quoi | Adresse |
 |---|---|
 | L'app | http://localhost:8100/tabs/carte |
-| Émulateurs Firebase (interface) | http://localhost:4000 |
+| Interface des émulateurs (comptes, base) | http://localhost:4000 |
+| Serveur de vérification | http://localhost:8787 |
 
-Pour la vue téléphone : dans Chrome, F12, puis l'icône d'appareil (ou Cmd+Shift+M sur Mac).
+Vue téléphone : Chrome, F12, puis Cmd+Shift+M (Ctrl+Shift+M). Arrêt : `Ctrl+C` puis `docker compose down` (les données de l'émulateur sont gardées dans `emulator-data/`).
 
-### Arrêter
+Le build choisit tout seul son backend : **développement** = émulateurs Docker (http autorisé), **production** = vrai Firebase et serveur en ligne (https uniquement). Voir `app/src/app/core/firebase.config.ts`.
 
-`Ctrl+C` dans le terminal de l'étape 3, puis :
-
-```bash
-docker compose down
-```
-
-Un arrêt avec `Ctrl+C` sauvegarde les données des émulateurs dans `emulator-data/` (ignoré par Git).
-
-### Relancer les fois suivantes
+### 6.2 Version web en ligne
 
 ```bash
-docker compose up dev firebase
+docker compose run --rm -w /workspace/app dev npx ng build
+npx firebase-tools@latest deploy --only hosting --project prod
 ```
 
-Le seed n'est à relancer que si la base locale a été vidée ou si `data/*.json` a changé.
+Le site est publié sur https://walkwise-tunisia.web.app. Raccourci : `cd app && npm run web:deploy`.
+
+### 6.3 Application Android (APK)
+
+```bash
+# Production (vrai Firebase), APK signé avec la clé de secrets/ (voir section 12)
+docker compose run --rm -w /workspace/app dev npx ng build
+cd app && npx cap sync
+cd android && ./gradlew assembleRelease
+#   -> app/android/app/build/outputs/apk/release/app-release.apk
+```
+
+- **Sur Mac**, si `java` est introuvable : `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew assembleRelease`.
+- **Pour tester avec les émulateurs du PC** : faites un build de développement, puis `WALKWISE_DEV=1 npx cap sync` (raccourci `npm run cap:dev`). Lancez ensuite l'app depuis Android Studio, et réglez l'adresse IP du PC dans le menu Démo.
+
+### 6.4 Application iPhone (IPA)
+
+Compilée sur un Mac de GitHub, sans Mac récent : onglet **Actions** → **iOS (IPA pour Sideloadly)** → **Run workflow** (mode `production`). Puis installation avec Sideloadly et un Apple ID gratuit (à renouveler tous les 7 jours). Notice : [docs/ios.md](docs/ios.md).
 
 ---
 
-## 5. Vérifier que tout fonctionne
+## 7. Backend : installation et exécution
 
-1. `docker compose ps` : les services `dev` et `firebase` sont `Up`.
-2. http://localhost:8100/tabs/carte affiche :
-   - quatre onglets en bas : Carte, Signalement, Météo, Profil ;
-   - une carte OpenStreetMap centrée sur El Ghazala, avec un cercle en pointillés (zone pilote) ;
-   - après le seed : 6 pastilles (points d'eau et de repos) et 4 cercles colorés (zones d'ombre).
-3. Interactions : cliquer sur une pastille (popup), activer ou désactiver les trois filtres, taper un lieu puis Entrée dans la recherche, appuyer sur le bouton de position (le navigateur demande l'autorisation).
-4. http://localhost:4000, onglet Firestore : `points_eau_repos` contient les points et `zones_ombre` les zones.
-5. Console du navigateur (F12) : pas d'erreur rouge.
+### 7.1 Firebase (comptes et base de données)
 
----
+**En local**, les émulateurs démarrent avec `docker compose up firebase` (section 6.1). Ils relisent `firestore.rules` à chaque modification.
 
-## 6. Structure du projet
-
-```
-walkwise/
-├── Dockerfile                 # image de développement
-├── docker-compose.yml         # services : dev (Ionic), firebase (émulateurs)
-├── firebase.json              # configuration des émulateurs
-├── .firebaserc                # projet Firebase (demo-walkwise en local)
-├── firestore.rules            # règles de sécurité Firestore
-├── firestore.indexes.json
-├── data/
-│   ├── points_eau_repos.json  # points d'eau, bancs, abris
-│   └── zones_ombre.json       # zones d'ombre avec score
-├── scripts/
-│   ├── seed.mjs               # charge data/*.json dans l'émulateur
-│   ├── setup-all.sh           # création initiale du projet (déjà faite)
-│   ├── step4.sh               # installe l'écran Carte (utilisé par setup-all.sh)
-│   └── fix-map.js             # correctif de taille de la carte
-├── templates/                 # fichiers copiés dans app/ par setup-all.sh
-└── app/                       # projet Ionic + Angular
-    └── src/app/
-        ├── core/              # config (walkwise.config.ts), Firebase, modèles
-        ├── tabs/              # barre d'onglets
-        └── pages/             # carte, signaler, meteo, profil
-```
-
-Les scripts `repair.sh`, `fix-deps.sh`, `fix-ionic.sh` et `init.sh`, s'ils sont présents, étaient des correctifs ponctuels : tu peux les supprimer.
-
-### Configuration (`app/src/app/core/walkwise.config.ts`)
-
-- `useEmulators` : `true` pour utiliser les émulateurs Docker (uniquement en mode développement).
-- `emulatorHost` : `localhost` sur ton PC. Pour tester depuis un téléphone, mets l'adresse IP locale du PC.
-- `firebase` : valeurs factices pour les émulateurs. Pour un vrai projet Firebase, remplace-les par la configuration web du projet.
-- `pilotZone` : nom, centre (latitude, longitude), rayon et zoom de la zone pilote. Les coordonnées sont **approximatives** : à vérifier sur OpenStreetMap.
-
----
-
-## 7. Données
-
-### Modèle Firestore
-
-| Collection | Contenu | Lecture | Écriture |
-|---|---|---|---|
-| `points_eau_repos` | `nom`, `type` (`eau` / `banc` / `abri`), `lat`, `lng`, `verifieLe?` | tout le monde | admin |
-| `zones_ombre` | `nom`, `lat`, `lng`, `rayon` (m), `score` (0-100), `source?` | tout le monde | admin |
-| `signalements` | `type` (`ombre` / `boue` / `inondation` / `trottoir`), `lat`, `lng`, `authorId`, `createdAt`, `expiresAt` (7 jours max), `note?` (280 car. max), `photoUrl?` | tout le monde | création : utilisateur connecté ; suppression : auteur ou admin ; modification : admin |
-| `signalements/{id}/votes/{uid}` | `value` (`confirm` / `infirm`) | tout le monde | un vote par utilisateur connecté |
-| `users/{uid}` | profil | le propriétaire | le propriétaire |
-| `admins/{uid}` | document de marquage d'un administrateur | le propriétaire | personne (création manuelle) |
-
-Le score d'ombre va de 0 (plein soleil) à 100 (très ombragé). C'est une **estimation manuelle** pour le MVP.
-
-Pour devenir administrateur en local : dans http://localhost:4000, onglet Firestore, crée la collection `admins` avec un document dont l'ID est l'UID de l'utilisateur.
-
-### Remplacer les données d'exemple par des données réelles
-
-Les 6 points et 4 zones fournis sont **fictifs** (noms en « EXEMPLE »). Il faut les remplacer par un relevé terrain.
-
-1. Repère chaque lieu et note ses coordonnées : sur openstreetmap.org, clic droit puis « Afficher l'adresse » ; sur Google Maps, clic droit puis clic sur les coordonnées pour les copier.
-   La **latitude** vient en premier (≈ 36.89), la **longitude** en second (≈ 10.18), avec un **point** comme séparateur décimal.
-2. Remplace le contenu de `data/points_eau_repos.json` et `data/zones_ombre.json` (sans le champ `"exemple": true`).
-3. Recharge la base locale :
+**En production** (projet `walkwise-tunisia`) :
 
 ```bash
-docker compose run --rm -w /workspace dev node scripts/seed.mjs --reset
+# Règles de sécurité et index
+npx firebase-tools@latest login
+npx firebase-tools@latest deploy --only firestore --project prod
+
+# Données de départ (clé du compte de service dans secrets/, jamais dans Git)
+docker compose run --rm -w /workspace dev node scripts/seed.mjs --prod secrets/service-account.json --purge-exemples
 ```
 
-`--reset` vide d'abord `points_eau_repos` et `zones_ombre`. Sans cette option, les nouveaux documents s'ajoutent aux anciens. Le script vérifie les fichiers avant d'écrire et s'arrête avec un message clair en cas d'erreur (virgule décimale, latitude et longitude inversées, type invalide, identifiant en double).
+`--purge-exemples` supprime d'abord les anciennes données d'exemple. Le script ne touche pas aux lieux ajoutés depuis l'app par l'admin, et le relancer met à jour sans créer de doublons.
 
-Modèles :
+**Administrateur** : le compte `ahmed.hajsaid@supcom.tn`, e-mail vérifié. Pour ajouter un admin :
+- côté base : un document `admins/{uid}` dans Firestore ;
+- dans l'interface : son e-mail dans `app/src/app/core/admin.config.ts`.
+
+### 7.2 Serveur de vérification (`verif/`)
+
+**En local** : copiez `verif/.dev.vars.example` en `verif/.dev.vars` et mettez-y une clé Gemini gratuite (https://aistudio.google.com). Puis lancez `docker compose up verif`. Sans clé, les signalements sont publiés « non analysés ».
+
+**En production** (Cloudflare Workers, offre gratuite) :
+
+```bash
+cd verif
+npm install
+npx wrangler login
+npx wrangler deploy --env production
+# Secrets, une fois (lus directement dans les fichiers, sans s'afficher)
+npx wrangler secret put SERVICE_ACCOUNT_JSON --env production < ../secrets/service-account.json
+grep '^GEMINI_API_KEY=' .dev.vars | cut -d= -f2- | npx wrangler secret put GEMINI_API_KEY --env production
+```
+
+Adresse : https://walkwise-verif-production.walkwise-tn.workers.dev. Réglages (`wrangler.toml`) :
+- `LIMITE_JOUR` (5), `DISTANCE_MAX_M` (150) et `DELAI_MAX_MIN` (15) ;
+- `GEMINI_MODEL` ;
+- `SI_IA_INDISPONIBLE` (`publier` ou `refuser`).
+
+Détails : [verif/README.md](verif/README.md).
+
+---
+
+## 8. API
+
+### API développée : serveur de vérification
+
+| Méthode | Endpoint | Rôle |
+|---|---|---|
+| `GET` | `/` | État du serveur |
+| `POST` | `/signalements` | Vérifie puis publie un signalement |
+
+`POST /signalements`, en-tête `Authorization: Bearer <jeton d'identité Firebase>`, corps JSON :
 
 ```json
-{ "id": "eau-01", "nom": "Nom du lieu", "type": "eau", "lat": 36.8900, "lng": 10.1800, "verifieLe": { "$date": "2026-12-01" } }
+{ "type": "inondation", "lat": 36.8912, "lng": 10.1834, "photo": "data:image/jpeg;base64,…",
+  "exif": { "date": "2026-12-21T10:42:05", "lat": 36.8912, "lng": 10.1834 },
+  "appareil": { "lat": 36.8912, "lng": 10.1834, "acc": 12, "t": "2026-12-21T10:42:07Z" } }
 ```
-```json
-{ "id": "ombre-01", "nom": "Nom du tronçon", "lat": 36.8900, "lng": 10.1800, "rayon": 80, "score": 70, "source": "manuel" }
-```
 
-(`type` d'un point : `eau`, `banc` ou `abri` ; les valeurs numériques ci-dessus sont des modèles à remplacer par les tiennes.)
+Étapes : jeton valide → moins de 5 signalements aujourd'hui → photo prise il y a moins de 15 min, à moins de 150 m → contenu analysé par Gemini → écriture du signalement, de sa photo et d'une notification admin. Réponses :
 
-### Bon à savoir
+| `statut` | Signification |
+|---|---|
+| `publie` | Publié (`id`, `verif.statut` : `conforme`, `incertain` ou `non_verifie`, `restant` du jour) |
+| `reprendre` | L'IA hésite : reprendre la photo (au 2e essai, publié quand même) |
+| `refuse` | Refusé, avec `raison` et `etape` (`metadonnees`, `ia`, `ia_indisponible`) |
+| `limite` | 5 signalements publiés aujourd'hui |
 
-- Les fichiers `data/*.json` sont la **source de vérité** : ils sont dans Git. La base de l'émulateur est locale (`emulator-data/` n'est pas dans Git), donc **chaque personne lance le seed** de son côté.
-- Pour tout remettre à zéro : `docker compose down`, `rm -rf emulator-data`, puis relancer l'app et le seed.
+Codes HTTP : `200`, `400` (demande invalide), `401` (pas connecté), `404`, `500`.
+
+### Données (Firestore, via le SDK)
+
+| Collection | Lecture | Écriture |
+|---|---|---|
+| `points_eau_repos`, `zones_ombre`, `zones_pluie` | tout le monde | admin |
+| `signalements` (+ `votes/{uid}`, `photos/main`) | tout le monde | création : serveur de vérification uniquement ; votes : utilisateur connecté (un par personne, pas sur son propre signalement) ; suppression : admin |
+| `notifications_admin` | admin | serveur de vérification ; admin (marquer comme vu, supprimer) |
+| `users/{uid}` | le propriétaire | le propriétaire |
+| `admins/{uid}`, `quotas`, `verif_tentatives` | — | console Firebase / serveur uniquement |
+
+### API externes
+
+| API | Rôle | Endpoint principal |
+|---|---|---|
+| OpenRouteService | Tracés piétons, instructions, contournement des zones de pluie (`avoid_polygons`) | `POST /v2/directions/foot-walking/geojson` |
+| Open-Meteo | Prévisions heure par heure et sur 7 jours | `GET /v1/forecast` |
+| Nominatim | Recherche d'adresse autour de la zone pilote | `GET /search` |
+| Google Gemini | Analyse du contenu des photos (côté serveur) | `POST /v1beta/models/{modèle}:generateContent` |
 
 ---
 
-## 8. Dépannage
+## 9. Données
+
+| Fichier | Contenu |
+|---|---|
+| `data/points_eau_repos.json` | 28 points : bancs et points d'eau relevés sur le terrain, abribus et fontaines notés « (estimé) », à vérifier sur place |
+| `data/zones_ombre.json` | Zones d'ombre ajoutées à la main (arbres non cartographiés). L'essentiel de l'ombre vient du calcul sur les bâtiments |
+| `data/zones_pluie.json` | 34 zones de flaques et de boue (rayon 20 m) : entrée ouest, avenue devant Sup'Com, accès nord, carrefour est |
+| `app/src/assets/ombre/batiments.json` | 16 600 bâtiments et 27 arbres, générés par `scripts/extraire-batiments.mjs` (OpenStreetMap + Overture Maps) |
+
+Les fichiers `data/*.json` sont la source de vérité. L'admin peut aussi modifier les données directement dans l'app ; pensez alors à reporter les changements dans ces fichiers.
+
+---
+
+## 10. Tests
+
+```bash
+# Application (Vitest) : ombre, itinéraires, zones de pluie, navigation, statistiques,
+# préférences, alertes de pluie, démo, hors ligne, validation des zones
+docker compose run --rm -w /workspace/app dev npx ng test --no-watch
+
+# Serveur de vérification (node:test) : jeton, limite, métadonnées, verdicts de l'IA, Gemini indisponible
+docker compose run --rm -w /workspace/verif verif sh -c "npm install && npm test"
+```
+
+---
+
+## 11. Menu Démo (présentation)
+
+Le bouton **🎬 Démo** (bordure violette en pointillés) regroupe ce qui sert à la présentation et qu'un utilisateur réel ne voit pas :
+
+| Option | Effet |
+|---|---|
+| **Météo des prochaines heures** : Réelle / Normale / Pluvieuse / Chaude | Appliquée partout : carte, écran Météo et **calcul des itinéraires** (Pluvieuse : zones de boue affichées et contournées ; Chaude : ombre et points d'eau privilégiés) |
+| **Moment** : Réel / Jour / Nuit | L'app se croit à 11 h 30 ou à 21 h : ombres, scores et éclairage de la carte visibles quelle que soit l'heure réelle |
+| **Marche simulée** | Pendant la navigation, la position avance seule le long du trajet |
+| **Tester l'alerte de pluie** | Notification d'essai dans 5 secondes (téléphone) |
+
+---
+
+## 12. Configuration et secrets
+
+| Fichier | Contenu | Dans Git ? |
+|---|---|---|
+| `app/src/app/core/firebase.config.ts` | Configuration du projet Firebase de production (identifiants publics) | Oui |
+| `app/src/app/core/walkwise.config.ts` | Clé OpenRouteService, zone pilote, adresse des émulateurs | Oui |
+| `app/src/app/core/verif.config.ts` | Adresse du serveur de vérification en production | Oui |
+| `verif/.dev.vars` | Clé Gemini | **Non** |
+| `secrets/service-account.json` | Clé du compte de service Firebase (tous les droits sur la base) | **Non** |
+| `secrets/walkwise-release.jks`, `secrets/keystore.properties` | Clé de signature de l'APK et son mot de passe | **Non** |
+
+Les clés `AIza…` de Firebase (web, `google-services.json`, `GoogleService-Info.plist`) sont publiques par nature. Ce sont les règles Firestore qui protègent les données. Les fichiers marqués « Non » sont ignorés par Git : il faut les sauvegarder hors de l'ordinateur.
+
+---
+
+## 13. Dépannage
 
 | Symptôme | Cause et solution |
 |---|---|
-| `docker: 'compose' is not a docker command` | Docker trop ancien : mets à jour Docker Desktop. |
-| `the attribute 'version' is obsolete` | Simple avertissement, à ignorer. |
-| `Could not find import/export metadata file, skipping data import!` | Normal au premier démarrage (pas encore de `emulator-data/`). Disparaît après un arrêt propre avec `Ctrl+C`. |
-| `Cannot find module '@ionic/angular/standalone'` | Ionic 9 : importer depuis `@ionic/angular`. |
-| Conflit de dépendances (`ERESOLVE`) avec `@angular/fire` | Angular 22 demande `@angular/fire@next` (version 22). |
-| `Could not find the '@angular/build:dev-server' builder` | Dépendances non installées : lance `docker compose run --rm -w /workspace/app dev npm install`. |
-| `spawn ps ENOENT` | La commande `ps` manque dans l'image : le `Dockerfile` doit installer le paquet `procps`. |
-| La zone de la carte est noire / vide | Le conteneur de la carte a une hauteur de 0 : vérifier que `scripts/fix-map.js` a bien été appliqué à `carte.page.ts` et `carte.page.scss`. |
-| La carte s'affiche mais sans pastilles | Le seed n'a pas été lancé, ou l'émulateur Firestore est arrêté. Lance le seed puis recharge la page. |
-| Port déjà utilisé (8100, 4000, 8080, 9099) | Arrête le programme qui l'occupe, ou `docker compose down` puis relance. |
-| Scripts `.sh` qui échouent sous Windows | Fins de ligne CRLF : ajouter un fichier `.gitattributes` contenant `*.sh text eol=lf`. |
-| Fichiers appartenant à `root` (Linux) | `sudo chown -R $USER .` |
+| `You installed esbuild for another platform` | `node_modules` installé pour Linux par Docker : faire le build dans Docker (`docker compose run --rm -w /workspace/app dev npx ng build`), ne pas lancer `npm install` sur le Mac. |
+| Profil ou Signalement bloqué sur « Chargement… » (téléphone, développement) | Le téléphone ne joint pas les émulateurs du PC : même Wi-Fi, bonne adresse IP dans le menu Démo. En production, ce problème n'existe pas. |
+| « Serveur de vérification injoignable » | Local : `docker compose up verif` (USB : `adb reverse tcp:8787 tcp:8787`). Production : vérifier le déploiement Cloudflare. |
+| « Photo sans date de prise de vue » | Image venant d'un PC ou d'une capture d'écran : prendre la photo avec l'appareil photo du téléphone. |
+| Les statistiques du Profil affichent une erreur | Règles Firestore ou index pas encore déployés : `npx firebase-tools@latest deploy --only firestore --project prod`. |
+| « Ombre estimée selon l'heure » | `batiments.json` absent ou zone sans bâtiments connus : relancer l'extraction. |
+| « Tracés estimés » | OpenRouteService injoignable ou clé absente. |
+| Carte sombre, pas de score d'ombre | Soleil couché à l'heure choisie : normal. Pour la démo : menu Démo → Moment → Jour. |
+| L'APK ne s'installe pas par-dessus une ancienne version | Clé de signature différente : désinstaller l'ancienne version. |
+| `the attribute 'version' is obsolete` (Docker) | Simple avertissement. |
 
 ---
 
-## 9. Créer le projet depuis zéro (déjà fait)
+## 14. Limites connues et suite du projet
 
-Cette étape n'est **pas** nécessaire pour rejoindre le projet. Elle sert uniquement si le dossier `app/` n'existe pas :
+**Limites connues**
 
-```bash
-docker compose run --rm -w /workspace dev bash scripts/setup-all.sh
-```
+- Hauteur des bâtiments connue pour une petite partie seulement (tags OpenStreetMap). Ailleurs, l'app prend une valeur par défaut réaliste (9 m, 7 m pour une maison, 3 m pour un abri), et l'écran indique toujours si l'ombre est « calculée » ou « estimée ».
+- Arbres approximés par des disques, relief ignoré, ombre supposée fixe pendant le trajet.
+- Les positions sont issues d'un relevé sur carte, avec une précision de l'ordre de 10 m. Les lieux notés « (estimé) » sont à vérifier sur place.
+- La clé OpenRouteService est incluse dans l'app (acceptable pour un prototype, offre gratuite).
+- Sur iPhone, l'installation avec un Apple ID gratuit est à renouveler tous les 7 jours.
 
-Le script crée le projet Ionic, installe les dépendances (AngularFire 22, Leaflet, géolocalisation), branche Firebase et installe l'écran Carte. Il refuse de s'exécuter si `app/` existe déjà. Il n'a pas été retesté de bout en bout après les derniers correctifs.
+**Suite prévue**
 
----
-
-## 10. Passer à un vrai projet Firebase (plus tard)
-
-1. Console Firebase : créer un projet, activer **Authentication** (email/mot de passe et Google) et **Firestore**.
-2. Ajouter une application Web et copier sa configuration dans `walkwise.config.ts` (bloc `firebase`).
-3. Remplacer `demo-walkwise` par l'identifiant du projet dans `.firebaserc`.
-4. Déployer les règles :
-   ```bash
-   docker compose run --rm firebase firebase login --no-localhost
-   docker compose run --rm firebase firebase deploy --only firestore:rules
-   ```
-5. Charger les données (`data/*.json`) dans le vrai projet : le script `seed.mjs` ne cible que l'émulateur et devra être adapté.
-
----
-
-## 10 bis. Signalements (écrans 6, 7 et 8 du prototype)
-
-| Étape | Où |
-|---|---|
-| Formulaire en 2 clics (type, position, photo facultative) puis « Merci ! #WW-XXXX » | onglet Signalement : `pages/signaler/` |
-| Détail d'un signalement : badges, validité 24 h, Confirmer / Infirmer / Annuler | toucher une épingle sur la carte : `pages/carte/report-sheet.component.*` |
-| Écritures Firestore (création, votes, photo) | `core/report.service.ts` |
-| Sécurité (un vote par personne, compteurs vérifiés, validité prolongée par une confirmation) | `firestore.rules`, bloc `signalements` |
-
-- Un signalement vit 24 h ; chaque nouvelle confirmation le renouvelle (plafond : 7 jours après la création).
-- Après 3 infirmations, il disparaît de la carte et des calculs d'itinéraire.
-- La photo est réduite (JPEG, 1024 px max) et stockée dans `signalements/{id}/photos/main` : Cloud Storage n'est pas utilisé.
-- Les émulateurs rechargent `firestore.rules` tout seuls ; pas besoin de les redémarrer.
-
----
-
-## 10 ter. Calcul d'ombre (étapes 3 et 4 du dossier technique)
-
-Principe : lancer de rayons 2.5D. Un point du trajet est à l'ombre si, en regardant vers le soleil, on rencontre une façade plus haute que le rayon à cet endroit. Position du soleil : **SunCalc** (local, sans réseau). Bâtiments et arbres : **OpenStreetMap**, extraits une fois et embarqués dans l'app (aucun appel réseau pendant l'usage).
-
-### Étape 3 : générer les données (une fois, puis à chaque amélioration d'OSM)
-
-```bash
-docker compose run --rm -w /workspace dev node scripts/extraire-batiments.mjs --telecharger --email ton.email@supcom.tn
-```
-
-- Télécharge depuis Overpass les bâtiments et arbres dans un rayon de 1 800 m autour de la zone pilote (`data/osm/osm-brut.json`, ignoré par Git), puis écrit **`app/src/assets/ombre/batiments.json`** (à committer : l'app en a besoin).
-- Affiche le **% de bâtiments dont la hauteur est connue** (tag `height` ou `building:levels`). À noter dans le rapport. Sinon : 9 m par défaut (3 m pour garages et abris, 7 m pour une maison).
-- Relancer sans `--telecharger` ré-extrait le fichier brut déjà présent, sans réseau.
-- Si Overpass répond 429 ou 504 : réessayer plus tard, ou ajouter `--serveur https://overpass.kumi.systems/api/interpreter`.
-- Pour améliorer les hauteurs : ajouter `building:levels` sur les bâtiments du Technopôle sur openstreetmap.org, puis relancer avec `--telecharger`.
-
-### Combler les quartiers sans bâtiments dans OSM : Overture Maps
-
-Beaucoup de quartiers ont leurs rues dans OSM mais pas leurs bâtiments. **Overture Maps** contient les bâtiments OSM (avec leurs hauteurs) **plus** les empreintes détectées sur images satellite (Microsoft, Google).
-
-```bash
-# 1) Télécharger les bâtiments Overture de la zone (conteneur Python jetable, 1 à 2 min)
-docker run --rm -v "$PWD":/w -w /w python:3.12-slim sh -c "pip install -q overturemaps && overturemaps download --bbox=10.1631,36.8745,10.2035,36.9071 -f geojson -t building -o data/osm/overture-batiments.geojson"
-# 2) Extraire : bâtiments Overture + arbres OSM (data/osm/osm-brut.json)
-docker compose run --rm -w /workspace dev node scripts/extraire-batiments.mjs --overture data/osm/overture-batiments.geojson
-```
-
-Le bilan indique la part de chaque source (OpenStreetMap, Microsoft, Google). La carte affiche alors « Bâtiments © Overture Maps Foundation » (mention obligatoire).
-
-### Trous dans les données, coucher du soleil, ombres sur la carte
-
-- Un point du trajet sans aucun bâtiment connu à moins de 60 m n'est **pas** compté « plein soleil » : il prend l'estimation horaire. L'écran indique « Ombre calculée sur X % du trajet, estimée ailleurs ».
-- Après le coucher du soleil (SunCalc), pas de score d'ombre : « Soleil couché : l'ombre ne compte pas », le plus court est recommandé.
-- Sur l'écran des itinéraires, les **ombres portées** des bâtiments et des arbres sont dessinées pour l'heure choisie : utile pour vérifier le calcul sur le terrain (protocole de validation).
-
-### Étape 4 : le calcul dans l'app
-
-| Fichier | Rôle |
-|---|---|
-| `core/ombre.ts` | Soleil (SunCalc), test d'ombre d'un point (`ombrePoint`, version directe), `IndexOmbre` (grille de 25 m, rapide) ; arbres = disques décalés à l'opposé du soleil |
-| `core/ombre.service.ts` | Charge `assets/ombre/batiments.json` une fois ; absent = repli sur l'estimation horaire |
-| `core/itinerary.service.ts` | `evaluate()` : par point, max(zones manuelles admin, bâtiment 0,9, arbre 0,65) ; `choose()` : l'ombre pèse moins par ciel couvert (≥ 50 %) |
-| `core/weather.service.ts` | Ajout de la couverture nuageuse (`cloud_cover`, Open-Meteo) |
-| `core/ombre.spec.ts` | Tests : soleil d'hiver à midi, mur au sud/nord, 9 h vs 15 h, arbres, index = version directe, intégration dans `evaluate()` |
-
-Lancer les tests : `docker compose run --rm -w /workspace/app dev npx ng test --no-watch`.
-
-L'écran des itinéraires indique la source : « Ombre calculée à 15 h : bâtiments et arbres OpenStreetMap… » ou « Ombre estimée selon l'heure » (fichier absent), et « Ciel couvert : l'ombre compte moins ».
-
-Limites (à annoncer) : hauteur constante par bâtiment, relief ignoré, arbres approximés, ombre supposée fixe pendant le trajet. Les zones d'ombre manuelles (mode admin) complètent ce qu'OSM ne contient pas (auvents, arcades, arbres non cartographiés).
-
-## 10 quater. Vérification des signalements (photo en direct, métadonnées, IA)
-
-Un signalement n'est publié qu'après passage par le **serveur de vérification** (`verif/`, Cloudflare Worker gratuit) : identité, limite de 5 par jour, métadonnées de la photo (prise il y a moins de 15 min, à moins de 150 m) et contenu analysé par **Google Gemini** (offre gratuite). Si l'IA hésite, l'app demande une nouvelle photo ; à la 2e hésitation, le signalement est publié. Chaque publication crée une notification pour l'admin, qui peut supprimer le signalement.
-
-- La photo est **obligatoire** et prise avec l'appareil photo (attribut `capture` : pas de galerie sur téléphone).
-- Démarrage local : clé Gemini dans `verif/.dev.vars`, puis `docker compose up firebase verif`. Tablette en USB : `adb reverse tcp:8787 tcp:8787`.
-- Détails, limites et mise en ligne : [verif/README.md](verif/README.md).
-
-## 10 quinquies. Navigation guidée et menu Démo
-
-- **Navigation guidée** (écran 5) : « Démarrer la navigation » suit la position (GPS) le long du tracé choisi : instruction suivante (« Dans 120 m · Tournez à droite sur … », fournie en français par OpenRouteService, ou déduite du tracé s'il est estimé), temps et distance restants, heure d'arrivée, part d'ombre des 200 prochains mètres, alerte si l'on s'éloigne de plus de 40 m (« Recalculer »), écran d'arrivée. Logique dans `core/navigation.ts` (testée).
-- **Menu « 🎬 Démo »** (carte, itinéraires, navigation) : regroupe ce qui sert à la présentation et que l'utilisateur réel ne voit pas : météo simulée (Pluie, Canicule) et **marche simulée** (la position avance seule le long du trajet, sans GPS). Le bouton affiche la simulation active (« Démo · Pluie »).
-- Sans GPS, aucune position n'est supposée : la page Signalement demande « Ma position » ou « Choisir » sur la carte, et le comparateur demande le point de départ.
-
-## 10 sexies. iPhone (démo)
-
-Le même code tourne sur iOS grâce à Capacitor (`app/ios/`). Sous macOS Ventura, Xcode 26 n'est pas disponible : l'app est compilée sur un Mac de GitHub (`.github/workflows/ios.yml`, lancement manuel depuis l'onglet Actions), puis installée avec Sideloadly et un Apple ID gratuit. Notice complète : [docs/ios.md](docs/ios.md). Connexion Google désactivée sur iPhone tant que `GoogleService-Info.plist` n'est pas ajouté (la connexion par email fonctionne). L'adresse IP du Mac est modifiable depuis le menu 🎬 Démo, sans recompiler.
-
-## 11. Prochaines étapes
-
-1. ~~Itinéraires rapide / confortable avec OpenRouteService et calcul du score d'ombre~~ : fait (section 10 ter). Reste à générer `batiments.json` et à valider l'ombre sur le terrain (10 points × 3 heures, ≥ 80 % de concordance).
-2. Météo et mode pluie avec Open-Meteo.
-3. ~~Connexion et formulaire de signalement avec confirmation / infirmation~~ : fait (section 10 bis), à tester sur émulateur Android.
-4. Alertes de pluie (Firebase FCM).
-5. Build Android avec Capacitor (`ionic build`, `npx cap add android`, puis Android Studio sur le poste de développement : le SDK Android n'est pas dans l'image Docker).
+- Notifications push (nouveau signalement sur mon trajet, signalement confirmé, alerte admin). Sur iPhone, elles demandent un compte développeur Apple.
+- Compléter les hauteurs (`building:levels`) dans OpenStreetMap sur le trajet de démo, puis relancer l'extraction.
+- Protocole de validation de l'ombre sur le terrain : 10 points × 3 heures, objectif ≥ 80 % de concordance.
+- Faire passer les itinéraires par le serveur pour retirer la clé OpenRouteService de l'app.
+- Étendre l'app à d'autres zones (campus, centre-ville).
