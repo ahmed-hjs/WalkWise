@@ -504,6 +504,14 @@
       </div>
       <small class="ds-hint">Pluie : zones inondées évitées · Canicule : ombre et points d’eau privilégiés.</small>
 
+      <h3>Moment</h3>
+      <div class="seg">
+        <button type="button" [class.on]="demo.moment() === 'reel'" (click)="demo.setMoment('reel')">Réel</button>
+        <button type="button" [class.on]="demo.moment() === 'jour'" (click)="demo.setMoment('jour')">☀️ Jour</button>
+        <button type="button" [class.on]="demo.moment() === 'nuit'" (click)="demo.setMoment('nuit')">🌙 Nuit</button>
+      </div>
+      <small class="ds-hint">Jour : l’app se croit à 11 h 30 (ombres visibles à toute heure) · Nuit : 21 h.</small>
+
       <h3>Navigation</h3>
       <button type="button" class="ds-toggle" [class.on]="demoWalk()" (click)="toggleDemoWalk()">
         <span class="txt"><b>Marche simulée</b><small>La position avance seule le long du trajet (sans GPS).</small></span>

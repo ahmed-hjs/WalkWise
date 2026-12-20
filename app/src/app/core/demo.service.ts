@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, computed, signal } from '@angular/core';
 import type { Mode } from './weather.service';
 
 /**
@@ -28,7 +28,35 @@ export function modeDepuisMeteo(w: { rain: number; temp: number; feels: number; 
   return 'normal';
 }
 
+/**
+ * Moment imposé : « Jour » = l'app se croit à 11 h 30 (le curseur couvre 11 h 30 - 21 h 30, coucher du soleil compris),
+ * « Nuit » = à 21 h. L'horloge continue d'avancer à partir de là. Permet de tourner la vidéo à n'importe quelle heure.
+ */
+export type DemoMoment = 'reel' | 'jour' | 'nuit';
+export const HEURE_MOMENT: Record<Exclude<DemoMoment, 'reel'>, number> = { jour: 11.5, nuit: 21 };
+
+/** Décalage (ms) à ajouter à l'heure réelle pour être à `heure` (heures décimales) aujourd'hui. */
+export function decalagePour(heure: number, maintenant: Date): number {
+  const cible = new Date(maintenant);
+  cible.setHours(Math.floor(heure), Math.round((heure % 1) * 60), 0, 0);
+  return cible.getTime() - maintenant.getTime();
+}
+
 @Injectable({ providedIn: 'root' })
 export class DemoService {
   readonly meteo = signal<DemoMeteo>('reelle');
+  readonly moment = signal<DemoMoment>('reel');
+  private readonly decalage = signal(0);
+  /** Une simulation est active (pour le libellé du bouton Démo). */
+  readonly actif = computed(() => this.meteo() !== 'reelle' || this.moment() !== 'reel');
+
+  setMoment(m: DemoMoment) {
+    this.moment.set(m);
+    this.decalage.set(m === 'reel' ? 0 : decalagePour(HEURE_MOMENT[m], new Date()));
+  }
+
+  /** Heure « actuelle » de l'app : l'heure réelle, ou celle imposée par le menu Démo. Lit un signal. */
+  maintenant(): Date {
+    return new Date(Date.now() + this.decalage());
+  }
 }

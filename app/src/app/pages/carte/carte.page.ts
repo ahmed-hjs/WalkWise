@@ -277,11 +277,11 @@ export class CartePage implements OnInit, OnDestroy {
   hasExamples = signal(false);
   toast = signal('');
   /** Heure actuelle, rafraîchie chaque minute (le curseur et le mode nuit en dépendent). */
-  private now = signal(new Date());
+  private now = signal(new Date()); // heure « actuelle » : réelle ou imposée par le menu Démo (voir demo.maintenant)
   get nowHour(): number { return this.now().getHours(); }
   /** Heure actuelle en heures décimales (13,2 = 13 h 12). */
   private nowFrac = computed(() => this.now().getHours() + this.now().getMinutes() / 60);
-  private clock = setInterval(() => this.now.set(new Date()), 60_000);
+  private clock = setInterval(() => this.now.set(this.demo.maintenant()), 60_000);
   mapWeather = computed(() => this.weather.at(this.now().getHours()));
   mapWeatherText = computed(() => {
     const w = this.mapWeather();
@@ -383,6 +383,20 @@ export class CartePage implements OnInit, OnDestroy {
         if (modePrec !== null && m !== modePrec && this.mapEl) this.onModeChange();
         else if (this.mapEl) this.syncMapMode();
         modePrec = m;
+      });
+    });
+    // Moment imposé par le menu Démo (Jour / Nuit / Réel) : l'horloge de l'app saute à cette heure,
+    // le départ revient à « Maintenant » et l'ombre, les scores et l'éclairage de la carte suivent.
+    let momentPrec = this.demo.moment();
+    effect(() => {
+      const m = this.demo.moment();
+      untracked(() => {
+        if (m === momentPrec) return;
+        momentPrec = m;
+        this.now.set(this.demo.maintenant());
+        this.hour.set(this.nowFrac());
+        this.hourChoice.set('now');
+        if (this.view() === 'routes') { this.userPicked = false; this.recompute(); }
       });
     });
     // Zones de pluie : affichées dès qu'il pleut (ou en mode admin)
@@ -972,7 +986,7 @@ export class CartePage implements OnInit, OnDestroy {
   openSearch() {
     this.closeReport();
     // Heure de départ restée dans le passé (page ouverte depuis longtemps) : on revient à « Maintenant »
-    this.now.set(new Date());
+    this.now.set(this.demo.maintenant());
     if (this.hour() < this.nowFrac() - 1 / 60 || this.hour() > this.nowFrac() + CartePage.PLAGE) {
       this.hour.set(this.nowFrac());
       this.hourChoice.set('now');
@@ -1142,7 +1156,7 @@ export class CartePage implements OnInit, OnDestroy {
 
   /** Heure de départ choisie par les puces de l'écran 3. */
   chooseHour(choice: HourChoice) {
-    this.now.set(new Date());
+    this.now.set(this.demo.maintenant());
     this.hourChoice.set(choice);
     if (choice === 'now') this.hour.set(this.nowFrac());
     else if (choice === 'p2') this.hour.set(this.nowFrac() + 2);
@@ -1302,7 +1316,7 @@ export class CartePage implements OnInit, OnDestroy {
       zonesPluie: this.lastZonesPluie,
       hour: this.hour(),
       mode: this.mode(),
-      date: dateAt(this.hour()),
+      date: dateAt(this.hour(), this.now()),
       ombre: this.ombre.index(),
       cloud: this.wx().live || this.wx().sim ? this.wx().cloud : undefined,
       speed: this.prefs.vitesse(),
@@ -1450,7 +1464,7 @@ export class CartePage implements OnInit, OnDestroy {
   private drawShadows(bounds: L.LatLngBounds) {
     const idx = this.ombre.index();
     if (!idx || !this.origin) return;
-    const s = soleil(dateAt(this.hour()), this.origin.lat, this.origin.lng);
+    const s = soleil(dateAt(this.hour(), this.now()), this.origin.lat, this.origin.lng);
     const o = idx.ombresPortees(
       { sud: bounds.getSouth(), ouest: bounds.getWest(), nord: bounds.getNorth(), est: bounds.getEast() }, s,
     );
@@ -1660,10 +1674,12 @@ export class CartePage implements OnInit, OnDestroy {
     if (m === 'normale') parts.push('Temps normal');
     if (m === 'pluie') parts.push('Pluie');
     if (m === 'chaude') parts.push('Chaleur');
+    if (this.demo.moment() === 'jour') parts.push('Jour');
+    if (this.demo.moment() === 'nuit') parts.push('Nuit');
     if (this.demoWalk()) parts.push('Marche simulée');
     return parts.length ? `Démo · ${parts.join(' · ')}` : 'Démo';
   });
-  demoActive = computed(() => this.demo.meteo() !== 'reelle' || this.demoWalk());
+  demoActive = computed(() => this.demo.actif() || this.demoWalk());
 
   /** Téléphone relié aux émulateurs de l'ordinateur : l'adresse de l'ordinateur est modifiable ici. */
   readonly devHostEditable = Capacitor.isNativePlatform() && useEmulators();

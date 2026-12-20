@@ -191,7 +191,7 @@ export class WeatherService {
 
   /** Index horaire (0 = aujourd'hui 00 h, 24 = demain 00 h) -> soleil sous l'horizon au milieu de l'heure ? */
   private isNight(i: number): boolean {
-    const d = new Date();
+    const d = this.demo.maintenant();
     d.setHours(0, 0, 0, 0);
     d.setTime(d.getTime() + (i + 0.5) * 3_600_000);
     const { lat, lng } = WALKWISE.pilotZone.center;

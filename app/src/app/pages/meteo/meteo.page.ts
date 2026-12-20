@@ -10,6 +10,7 @@ import { IconName } from '../../core/icons';
 import { WwIconComponent } from '../../core/ww-icon.component';
 import { WeatherService, Wx } from '../../core/weather.service';
 import { haversine } from '../../core/itinerary.service';
+import { DemoService } from '../../core/demo.service';
 
 @Component({
   selector: 'app-meteo',
@@ -36,7 +37,8 @@ export class MeteoPage {
     { initialValue: [] as PointEauRepos[] },
   );
 
-  hour = signal(new Date().getHours());
+  private readonly demo = inject(DemoService);
+  hour = signal(this.demo.maintenant().getHours());
   now = computed(() => this.weather.at(this.hour()));
   slots = computed(() => this.weather.slots(this.hour() + 1));
   alert = computed(() => this.weather.rainAlert(this.hour()));
@@ -57,7 +59,7 @@ export class MeteoPage {
   hasExamples = computed(() => this.points().some((p) => p.exemple));
 
   ionViewWillEnter() {
-    this.hour.set(new Date().getHours());
+    this.hour.set(this.demo.maintenant().getHours());
     void this.weather.load();
   }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { METEO_SIMULEE, modeDepuisMeteo } from './demo.service';
+import { METEO_SIMULEE, decalagePour, modeDepuisMeteo } from './demo.service';
 
 describe('modeDepuisMeteo (météo réelle -> mode du calcul d’itinéraire)', () => {
   const w = (o: object) => ({ rain: 0, temp: 22, feels: 22, live: true, ...o });
@@ -21,5 +21,18 @@ describe('modeDepuisMeteo (météo réelle -> mode du calcul d’itinéraire)', 
     expect(modeDepuisMeteo({ ...METEO_SIMULEE.pluie, sim: true })).toBe('pluie');
     expect(modeDepuisMeteo({ ...METEO_SIMULEE.chaude, sim: true })).toBe('canicule');
     expect(modeDepuisMeteo({ ...METEO_SIMULEE.normale, sim: true })).toBe('normal');
+  });
+});
+
+describe('decalagePour (moment imposé par le menu Démo)', () => {
+  it('à 20 h 46, « Jour » ramène l’horloge à 11 h 30 le même jour', () => {
+    const now = new Date(2026, 11, 20, 20, 46);
+    const t = new Date(now.getTime() + decalagePour(11.5, now));
+    expect([t.getDate(), t.getHours(), t.getMinutes()]).toEqual([20, 11, 30]);
+  });
+  it('« Nuit » à 21 h, même en pleine matinée', () => {
+    const now = new Date(2026, 11, 21, 9, 5);
+    const t = new Date(now.getTime() + decalagePour(21, now));
+    expect([t.getDate(), t.getHours(), t.getMinutes()]).toEqual([21, 21, 0]);
   });
 });
