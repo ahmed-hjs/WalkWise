@@ -530,6 +530,28 @@
     <ww-report-sheet [report]="r" [distance]="selectedDistance()" (closed)="closeReport()" />
   }
 
+  <!-- ============ Mode administrateur : modifier une zone d'ombre ============ -->
+  @if (zoneEdit(); as z) {
+    <div class="sheet" role="dialog" aria-label="Modifier la zone d’ombre">
+      <div class="sheet-title">Modifier la zone d’ombre</div>
+      <ion-input label="Nom" labelPlacement="floating" fill="outline" maxlength="80" [value]="z.nom"
+        (ionInput)="majZone({ nom: zoneTexte($event) })"></ion-input>
+      <div class="row">
+        <span>Rayon : {{ z.rayon }} m</span>
+        <ion-range [min]="10" [max]="300" [step]="5" [value]="z.rayon" (ionInput)="majZone({ rayon: zoneNum($event) })"></ion-range>
+      </div>
+      <div class="row">
+        <span>Score d’ombre : {{ z.score }}/100 (0 = plein soleil)</span>
+        <ion-range [min]="0" [max]="100" [step]="5" [value]="z.score" (ionInput)="majZone({ score: zoneNum($event) })"></ion-range>
+      </div>
+      @if (zoneErreur()) { <p class="err">{{ zoneErreur() }}</p> }
+      <div class="buttons">
+        <ion-button fill="outline" (click)="annulerZone()">Annuler</ion-button>
+        <ion-button (click)="enregistrerZone()" [disabled]="zoneSaving()">{{ zoneSaving() ? 'Enregistrement…' : 'Enregistrer' }}</ion-button>
+      </div>
+    </div>
+  }
+
   <!-- ============ Mode administrateur : formulaire d'ajout ============ -->
   @if (adminMode() === 'form') {
     <div class="sheet">

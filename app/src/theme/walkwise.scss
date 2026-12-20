@@ -136,6 +136,16 @@ ion-tab-button {
 .leaflet-popup-content-wrapper { border-radius: 14px; }
 .ww-popup b { display: block; margin-bottom: 2px; color: var(--ww-ink); }
 .ww-popup span { display: block; font-size: 12px; color: #4B5563; }
+.ww-popup .ww-edit {
+  margin: 8px 6px 0 0;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--ww-ink);
+  color: #fff;
+  font-size: 12px;
+  cursor: pointer;
+}
 .ww-popup .ww-del {
   margin-top: 8px;
   padding: 6px 10px;

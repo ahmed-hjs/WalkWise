@@ -19,6 +19,7 @@ import { COLLECTIONS, NotifAdmin, PointEauRepos, ReportType, Signalement, ZoneOm
 import { IconName, svg } from '../../core/icons';
 import { WwIconComponent } from '../../core/ww-icon.component';
 import { REPORT_UI, ReportService, contestes, isRemoved } from '../../core/report.service';
+import { ZoneEdition, ZonesService, validerZone } from '../../core/zones.service';
 import { ReportSheetComponent } from './report-sheet.component';
 import { PrefsService } from '../../core/prefs.service';
 import { Mode, WeatherService } from '../../core/weather.service';
@@ -513,7 +514,7 @@ export class CartePage implements OnInit, OnDestroy {
   }
 
   /** Popup construit avec textContent (jamais innerHTML) : les notes des signalements viennent des utilisateurs. */
-  private popup(title: string, lines: string[], del?: { col: string; id?: string }): HTMLElement {
+  private popup(title: string, lines: string[], del?: { col: string; id?: string }, edit?: () => void): HTMLElement {
     const root = document.createElement('div');
     root.className = 'ww-popup';
     const b = document.createElement('b');
@@ -531,6 +532,14 @@ export class CartePage implements OnInit, OnDestroy {
       btn.className = 'ww-del';
       btn.textContent = 'Supprimer';
       btn.addEventListener('click', () => void this.remove(del.col, id, title));
+      if (edit) {
+        const mod = document.createElement('button');
+        mod.type = 'button';
+        mod.className = 'ww-edit';
+        mod.textContent = 'Modifier';
+        mod.addEventListener('click', () => edit());
+        root.appendChild(mod);
+      }
       root.appendChild(btn);
     }
     return root;
@@ -559,7 +568,7 @@ export class CartePage implements OnInit, OnDestroy {
       L.circle([z.lat, z.lng], {
         radius: z.rayon, color, weight: 1, fillColor: color, fillOpacity: 0.25,
       })
-        .bindPopup(this.popup(z.nom, lines, { col: COLLECTIONS.zonesOmbre, id: z.id }))
+        .bindPopup(this.popup(z.nom, lines, { col: COLLECTIONS.zonesOmbre, id: z.id }, () => this.editerZone(z)))
         .addTo(this.layers.ombre);
     }
   }
@@ -755,6 +764,63 @@ export class CartePage implements OnInit, OnDestroy {
       );
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  // ---------- Admin : modifier une zone d'ombre existante ----------
+  private readonly zonesSvc = inject(ZonesService);
+  zoneEdit = signal<(ZoneEdition & { id: string }) | null>(null);
+  zoneErreur = signal('');
+  zoneSaving = signal(false);
+
+  editerZone(z: ZoneOmbre) {
+    if (!z.id || !this.isAdmin()) return;
+    this.map.closePopup();
+    this.cancel();
+    this.closeReport();
+    this.zoneErreur.set('');
+    this.zoneEdit.set({ id: z.id, nom: z.nom, rayon: z.rayon, score: z.score, lat: z.lat, lng: z.lng });
+  }
+
+  majZone(patch: Partial<ZoneEdition>) {
+    this.zoneEdit.update((z) => (z ? { ...z, ...patch } : z));
+  }
+
+  zoneNum(ev: Event): number {
+    return Number((ev as CustomEvent).detail?.value ?? 0);
+  }
+
+  zoneTexte(ev: Event): string {
+    return String((ev as CustomEvent).detail?.value ?? '');
+  }
+
+  annulerZone() {
+    this.zoneEdit.set(null);
+    this.zoneErreur.set('');
+  }
+
+  async enregistrerZone() {
+    const z = this.zoneEdit();
+    if (!z || this.zoneSaving()) return;
+    const err = validerZone(z);
+    if (err) { this.zoneErreur.set(err); return; }
+    this.zoneSaving.set(true);
+    this.zoneErreur.set('');
+    try {
+      await this.zonesSvc.modifier(z.id, z);
+      this.zoneEdit.set(null);
+      this.showToast('Zone d’ombre mise à jour');
+    } catch (e) {
+      console.error(e);
+      const code = (e as { code?: string })?.code ?? '';
+      this.zoneErreur.set(
+        code === 'permission-denied'
+          ? 'Refusé par la base : ce compte n’est pas reconnu comme administrateur.'
+          : code === 'not-found' ? 'Cette zone a été supprimée entre-temps.'
+          : 'Enregistrement impossible : ' + (code || (e as Error)?.message || 'erreur inconnue'),
+      );
+    } finally {
+      this.zoneSaving.set(false);
     }
   }
 
