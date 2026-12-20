@@ -46,6 +46,10 @@ export function config(env) {
     delaiMaxMin: Number(env.DELAI_MAX_MIN || 15),
     modele: env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
     cleGemini: env.GEMINI_API_KEY || '',
+    // Gemini ne répond pas (après un nouvel essai) : « publier » le signalement non vérifié (défaut) ou « refuser »
+    siIaIndisponible: env.SI_IA_INDISPONIBLE === 'refuser' ? 'refuser' : 'publier',
+    iaDelaiMs: Number(env.IA_DELAI_MS || 12_000), // au-delà, l'appel est abandonné
+    iaPauseMs: Number(env.IA_PAUSE_MS ?? 1_000),  // attente avant le nouvel essai
   };
 }
 
@@ -81,13 +85,23 @@ async function traiter(request, env) {
   const meta = verifierMeta(d, maintenant, cfg);
   if (!meta.ok) return { status: 200, body: { statut: 'refuse', raison: meta.raison, etape: 'metadonnees' } };
 
-  // 4. Contenu de la photo (IA)
+  // 4. Contenu de la photo (IA), avec un nouvel essai si la panne est passagère
   let ia;
   try {
-    ia = await analyserPhoto(cfg, d.photo, d.type);
+    ia = await analyserAvecReprise(cfg, d.photo, d.type);
   } catch (e) {
     console.warn('Gemini indisponible', e?.message || e);
-    ia = { verdict: 'indisponible', raison: 'Vérification IA indisponible : publié sans analyse.' };
+    if (cfg.siIaIndisponible === 'refuser') {
+      // Rien n'est écrit et le quota n'est pas consommé : l'utilisateur peut réessayer plus tard
+      return {
+        status: 200,
+        body: {
+          statut: 'refuse', etape: 'ia_indisponible',
+          raison: 'La vérification de la photo est momentanément indisponible. Réessayez dans quelques minutes.',
+        },
+      };
+    }
+    ia = { verdict: 'indisponible', raison: 'Vérification IA indisponible : publié sans analyse de la photo.' };
   }
 
   if (ia.verdict === 'non_conforme') {
@@ -116,6 +130,7 @@ async function traiter(request, env) {
     source: meta.source,
     distance: Math.round(meta.distance),
     le: createdAt,
+    ...(ia.verdict === 'indisponible' ? { ia: 'indisponible' } : {}),
   };
   const writes = [
     fs.ecrire(`signalements/${id}`, {
@@ -134,6 +149,7 @@ async function traiter(request, env) {
       reportId: id, type: d.type, lat: arrondi(d.lat), lng: arrondi(d.lng),
       authorId: user.uid, auteur: user.email || '', createdAt, vue: false,
       verdict: verif.statut, raison: verif.raison, source: meta.source, distance: verif.distance,
+      ...(ia.verdict === 'indisponible' ? { iaIndisponible: true } : {}),
     }),
     fs.ecrire(`quotas/${user.uid}`, { jour, n: deja + 1, majLe: createdAt }),
   ];
@@ -142,7 +158,10 @@ async function traiter(request, env) {
 
   return {
     status: 200,
-    body: { statut: 'publie', id, verif: { statut: verif.statut, raison: verif.raison }, restant: cfg.limiteJour - deja - 1 },
+    body: {
+      statut: 'publie', id, restant: cfg.limiteJour - deja - 1,
+      verif: { statut: verif.statut, raison: verif.raison, ...(verif.ia ? { ia: verif.ia } : {}) },
+    },
   };
 }
 
@@ -225,35 +244,66 @@ export function promptIA(type) {
   ].join('\n');
 }
 
+/** Erreur passagère (surcharge, quota, coupure, délai dépassé) : un nouvel essai a des chances de réussir. */
+function erreurIA(message, transitoire) {
+  const e = new Error(message);
+  e.transitoire = transitoire;
+  return e;
+}
+
+/** Deux essais au plus, et seulement si le premier échec est passager (pas pour une clé ou un modèle invalides). */
+export async function analyserAvecReprise(cfg, photoDataUrl, type) {
+  try {
+    return await analyserPhoto(cfg, photoDataUrl, type);
+  } catch (e) {
+    if (!e?.transitoire) throw e;
+    console.warn('Gemini : nouvel essai après', e.message);
+    if (cfg.iaPauseMs > 0) await new Promise((r) => setTimeout(r, cfg.iaPauseMs));
+    return await analyserPhoto(cfg, photoDataUrl, type);
+  }
+}
+
 export async function analyserPhoto(cfg, photoDataUrl, type) {
-  if (!cfg.cleGemini) throw new Error('GEMINI_API_KEY manquante');
+  if (!cfg.cleGemini) throw erreurIA('GEMINI_API_KEY manquante', false);
   const b64 = photoDataUrl.slice(photoDataUrl.indexOf(',') + 1);
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.modele)}:generateContent`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.cleGemini },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: promptIA(type) }, { inlineData: { mimeType: 'image/jpeg', data: b64 } }] }],
-      generationConfig: {
-        temperature: 0,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: 'OBJECT',
-          properties: {
-            verdict: { type: 'STRING', enum: ['conforme', 'non_conforme', 'incertain'] },
-            raison: { type: 'STRING' },
+  const ctrl = new AbortController();
+  const minuteur = setTimeout(() => ctrl.abort(), cfg.iaDelaiMs);
+  let res;
+  try {
+    res = await fetch(url, {
+      signal: ctrl.signal,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.cleGemini },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: promptIA(type) }, { inlineData: { mimeType: 'image/jpeg', data: b64 } }] }],
+        generationConfig: {
+          temperature: 0,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'OBJECT',
+            properties: {
+              verdict: { type: 'STRING', enum: ['conforme', 'non_conforme', 'incertain'] },
+              raison: { type: 'STRING' },
+            },
+            required: ['verdict', 'raison'],
           },
-          required: ['verdict', 'raison'],
         },
-      },
-    }),
-  });
-  if (!res.ok) throw new Error(`Gemini ${res.status} ${(await res.text()).slice(0, 200)}`);
+      }),
+    });
+  } catch (e) {
+    throw erreurIA(ctrl.signal.aborted ? `Gemini : pas de réponse en ${cfg.iaDelaiMs} ms` : `Gemini injoignable : ${e?.message || e}`, true);
+  } finally {
+    clearTimeout(minuteur);
+  }
+  if (!res.ok) {
+    throw erreurIA(`Gemini ${res.status} ${(await res.text()).slice(0, 200)}`, res.status === 429 || res.status >= 500);
+  }
   const out = await res.json();
   const txt = out?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
   let v;
-  try { v = JSON.parse(txt); } catch { throw new Error('Réponse Gemini illisible'); }
-  if (!['conforme', 'non_conforme', 'incertain'].includes(v?.verdict)) throw new Error('Verdict Gemini inconnu');
+  try { v = JSON.parse(txt); } catch { throw erreurIA('Réponse Gemini illisible', true); }
+  if (!['conforme', 'non_conforme', 'incertain'].includes(v?.verdict)) throw erreurIA('Verdict Gemini inconnu', true);
   return { verdict: v.verdict, raison: String(v.raison || '').slice(0, 280) };
 }
 

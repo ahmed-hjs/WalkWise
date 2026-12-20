@@ -3,7 +3,10 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import worker, { verifierMeta, verifierJeton, config, versFirestore, jourTunis } from '../src/index.js';
 
-const ENV = { PROJECT_ID: 'demo-walkwise', EMULATEUR: '1', FIRESTORE_EMULATOR_HOST: 'fs:8080', GEMINI_API_KEY: 'k', LIMITE_JOUR: '5' };
+const ENV = {
+  PROJECT_ID: 'demo-walkwise', EMULATEUR: '1', FIRESTORE_EMULATOR_HOST: 'fs:8080', GEMINI_API_KEY: 'k', LIMITE_JOUR: '5',
+  IA_PAUSE_MS: '0', IA_DELAI_MS: '200',
+};
 const cfg = config(ENV);
 const LIEU = { lat: 36.8908, lng: 10.1833 };
 const b64u = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -21,12 +24,19 @@ const demande = (over = {}) => ({
 });
 
 // ---------- Simulation de Firestore (émulateur REST) et de Gemini ----------
-let docs, commits, verdicts, geminiEnPanne;
-beforeEach(() => { docs = {}; commits = []; verdicts = []; geminiEnPanne = false; });
+// pannes : file de réponses forcées pour les prochains appels à Gemini (429, 500, 404, 'silence' = ne répond jamais)
+let docs, commits, verdicts, geminiEnPanne, pannes, appelsGemini;
+beforeEach(() => { docs = {}; commits = []; verdicts = []; geminiEnPanne = false; pannes = []; appelsGemini = 0; });
 const ROOT = 'projects/demo-walkwise/databases/(default)/documents/';
 globalThis.fetch = async (url, init = {}) => {
   url = String(url);
   if (url.includes('generativelanguage')) {
+    appelsGemini++;
+    const p = pannes.shift();
+    if (p === 'silence') {
+      return new Promise((_, rej) => init.signal?.addEventListener('abort', () => rej(new DOMException('abandon', 'AbortError'))));
+    }
+    if (p) return new Response('panne', { status: p });
     if (geminiEnPanne) return new Response('quota', { status: 429 });
     const v = verdicts.shift() ?? { verdict: 'conforme', raison: 'On voit de l’eau sur le trottoir.' };
     const body = JSON.parse(init.body);
@@ -142,6 +152,44 @@ test('Gemini indisponible : publié « non vérifié » (l’admin est notifié)
   const r = await appel(demande());
   assert.equal(r.statut, 'publie');
   assert.equal(r.verif.statut, 'non_verifie');
+  assert.equal(r.verif.ia, 'indisponible');
+  assert.equal(appelsGemini, 2, 'un nouvel essai après la première panne');
+  const notif = Object.entries(docs).find(([k]) => k.startsWith('notifications_admin/'))[1];
+  assert.equal(notif.iaIndisponible.booleanValue, true);
+});
+test('panne passagère (503) puis réponse : nouvel essai, signalement vérifié normalement', async () => {
+  pannes = [503];
+  const r = await appel(demande());
+  assert.equal(appelsGemini, 2);
+  assert.equal(r.verif.statut, 'conforme');
+  assert.equal(r.verif.ia, undefined);
+});
+test('erreur définitive (404, modèle retiré) : pas de nouvel essai, publié non vérifié', async () => {
+  pannes = [404];
+  const r = await appel(demande());
+  assert.equal(appelsGemini, 1);
+  assert.equal(r.verif.statut, 'non_verifie');
+});
+test('Gemini muet : abandon après le délai, nouvel essai, puis publié non vérifié', async () => {
+  pannes = ['silence', 'silence'];
+  const t0 = Date.now();
+  const r = await appel(demande());
+  assert.equal(appelsGemini, 2);
+  assert.equal(r.verif.statut, 'non_verifie');
+  assert.ok(Date.now() - t0 < 2000, 'l’utilisateur n’attend pas indéfiniment');
+});
+test('SI_IA_INDISPONIBLE = refuser : refusé, rien n’est écrit, quota intact', async () => {
+  geminiEnPanne = true;
+  const r = await (async () => {
+    const res = await worker.fetch(new Request('http://x/signalements', {
+      method: 'POST', headers: { Authorization: `Bearer ${jeton()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(demande()),
+    }), { ...ENV, SI_IA_INDISPONIBLE: 'refuser' });
+    return res.json();
+  })();
+  assert.equal(r.statut, 'refuse');
+  assert.equal(r.etape, 'ia_indisponible');
+  assert.equal(commits.length, 0);
 });
 test('métadonnées refusées : l’IA n’est pas appelée', async () => {
   geminiEnPanne = true; // ferait publier si l'IA était appelée
