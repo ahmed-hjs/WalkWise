@@ -125,6 +125,7 @@ button { font-family: inherit; cursor: pointer; border: 0; background: none; pad
 .panel {
   position: absolute; inset: 0; z-index: 1100;
   overflow-y: auto;
+  overflow-x: hidden; // le focus du champ de recherche ne doit jamais faire défiler le panneau de côté
   padding: calc(env(safe-area-inset-top, 0px) + 12px) var(--ww-pad) 24px;
   background: var(--ion-background-color);
 
@@ -141,13 +142,13 @@ button { font-family: inherit; cursor: pointer; border: 0; background: none; pad
 }
 
 .search-field {
-  flex: 1; height: 56px; padding: 0 16px;
+  flex: 1; min-width: 0; height: 56px; padding: 0 16px; // min-width: 0 : se rétrécit sur petit écran
   display: flex; align-items: center; gap: 10px;
   background: #fff; border-radius: 28px;
   border: 2px solid var(--ww-water); color: var(--ww-water);
 
   input {
-    flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
+    flex: 1; min-width: 0; width: 100%; border: 0; outline: 0; background: transparent;
     font-family: inherit; font-size: 18px; color: var(--ww-ink);
     &::placeholder { color: #9CA3AF; }
   }
