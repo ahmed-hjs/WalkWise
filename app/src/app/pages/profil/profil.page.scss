@@ -70,6 +70,7 @@ h1 { margin: 0; font-size: 36px; font-weight: 800; color: var(--ww-ink); }
       small { font-size: 12px; font-weight: 600; color: var(--ww-muted); }
       &.on { background: var(--ww-ink); border-color: var(--ww-ink); color: #fff; small { color: #CBD5E1; } } } }
   .pf-note { margin: 6px 0 0; font-size: 13px; color: var(--ww-muted); }
+  .pf-info { margin: 2px 0 6px; font-size: 14px; color: var(--ww-water, #1D4ED8); &.warn { color: #B91C1C; } }
 }
 
 // Mes signalements

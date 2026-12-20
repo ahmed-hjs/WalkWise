@@ -162,6 +162,7 @@
         <button type="button" role="switch" class="sw" [class.on]="prefs.rainAlerts()" [attr.aria-checked]="prefs.rainAlerts()"
           aria-label="Alertes de pluie" (click)="prefs.setRainAlerts(!prefs.rainAlerts())"><span></span></button>
       </div>
+      @if (alerteInfo()) { <p class="pf-info" [class.warn]="alertes.etat() === 'refusee'">{{ alerteInfo() }}</p> }
       <div class="pf-col">
         <span class="pf-txt"><b>Allure de marche</b><small>Pour les durées et l’heure d’arrivée.</small></span>
         <div class="pf-seg" role="radiogroup" aria-label="Allure de marche">

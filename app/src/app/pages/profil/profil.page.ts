@@ -8,6 +8,7 @@ import {
 } from '../../core/stats.service';
 import { REPORT_UI, ReportService } from '../../core/report.service';
 import { ALLURES, Allure, PrefsService } from '../../core/prefs.service';
+import { AlertesPluieService } from '../../core/alertes-pluie.service';
 import { VerifStatut } from '../../core/models';
 import { WwIconComponent } from '../../core/ww-icon.component';
 
@@ -41,6 +42,21 @@ export class ProfilPage {
 
   // ---------- Préférences (stockées sur l'appareil, avec ou sans compte) ----------
   readonly prefs = inject(PrefsService);
+  readonly alertes = inject(AlertesPluieService);
+
+  /** Ligne d'état sous l'option « Alertes de pluie ». */
+  alerteInfo = computed(() => {
+    if (!this.prefs.rainAlerts()) return '';
+    const etat = this.alertes.etat();
+    if (etat === 'indisponible') return 'Sur téléphone uniquement (app Android ou iPhone).';
+    if (etat === 'refusee') return 'Notifications bloquées : autorise-les pour WalkWise dans les réglages du téléphone.';
+    if (etat === 'a-demander') return '';
+    const p = this.alertes.programmees();
+    if (!p.length) return 'Aucune pluie prévue dans les 7 prochains jours.';
+    const a = p[0];
+    const quand = a.at.toLocaleString('fr-FR', { weekday: 'long', hour: '2-digit', minute: '2-digit' });
+    return `Prochaine alerte : ${quand}${p.length > 1 ? ` (+ ${p.length - 1} autre${p.length > 2 ? 's' : ''})` : ''}.`;
+  });
   readonly allures = Object.entries(ALLURES) as [Allure, { label: string; kmh: number }][];
 
   // Filtre et pagination de « Mes signalements »

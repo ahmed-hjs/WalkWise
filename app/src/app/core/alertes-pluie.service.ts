@@ -1,8 +1,13 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, Injector, effect, inject, signal, untracked } from '@angular/core';
+import { Router } from '@angular/router';
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { ALERTE_IDS, AlertePluie, PrevisionsJour, planifierAlertes } from './alertes-pluie';
 import { WALKWISE } from './walkwise.config';
+import { PrefsService } from './prefs.service';
+
+/** Reprogrammation au retour dans l'app : pas plus d'une fois toutes les 3 h (prévisions mises à jour). */
+const INTERVALLE_MS = 3 * 3_600_000;
 
 /** État de l'autorisation des notifications sur l'appareil. */
 export type EtatNotifs = 'indisponible' | 'a-demander' | 'accordee' | 'refusee';
@@ -17,6 +22,47 @@ export class AlertesPluieService {
   readonly etat = signal<EtatNotifs>(Capacitor.isNativePlatform() ? 'a-demander' : 'indisponible');
   /** Alertes actuellement programmées (affichées dans le Profil). */
   readonly programmees = signal<AlertePluie[]>([]);
+
+  private readonly prefs = inject(PrefsService);
+  private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+  private derniere = 0;
+  private demarre = false;
+
+  /**
+   * Appelé une fois au démarrage (AppComponent) :
+   *  - un toucher sur une alerte ouvre l'onglet Météo ;
+   *  - l'option « Alertes de pluie » du Profil active (autorisation + programmation) ou coupe les alertes ;
+   *  - au retour dans l'app, les alertes sont recalculées avec les prévisions du moment.
+   */
+  demarrer(): void {
+    if (this.demarre || !this.disponible()) return;
+    this.demarre = true;
+    void LocalNotifications.addListener('localNotificationActionPerformed', (a) => {
+      if (a.notification?.extra?.ww === 'pluie') void this.router.navigateByUrl('/tabs/meteo');
+    });
+    effect(() => {
+      const actif = this.prefs.rainAlerts();
+      untracked(() => void this.appliquer(actif, true));
+    }, { injector: this.injector });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && Date.now() - this.derniere > INTERVALLE_MS) {
+        void this.appliquer(this.prefs.rainAlerts(), false);
+      }
+    });
+  }
+
+  /** Option activée : demande l'autorisation si besoin (seulement à l'activation) puis programme ; sinon efface. */
+  private async appliquer(actif: boolean, peutDemander: boolean) {
+    try {
+      if (!actif) { await this.annuler(); return; }
+      if (peutDemander && (await this.verifier()) === 'a-demander') await this.autoriser();
+      await this.programmer();
+      this.derniere = Date.now();
+    } catch (e) {
+      console.error('Alertes de pluie', e); // hors ligne : on réessaiera au prochain retour dans l'app
+    }
+  }
 
   disponible(): boolean {
     return Capacitor.isNativePlatform();
