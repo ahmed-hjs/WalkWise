@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { WALKWISE } from './walkwise.config';
-import { PointEauRepos, Signalement, ZoneOmbre } from './models';
+import { PointEauRepos, Signalement, ZoneOmbre, ZonePluie } from './models';
 import { Mode } from './weather.service';
 import { stepsFromOrs } from './navigation';
 import type { OrsStep, Step } from './navigation';
@@ -16,6 +16,8 @@ export interface Evaluated extends Candidate {
   shade: number;    // part du trajet à l'ombre, 0-1
   score: number;    // score de confort sur 10
   flooded: number;  // zones inondées signalées traversées
+  boue: number;     // zones de pluie (flaques, boue) traversées
+  risque: number;   // par temps de pluie : flooded + boue (un signalement récent compte autant qu'une zone)
   water: number;    // points d'eau à moins de 50 m du tracé
   calc: number;     // part du tracé où l'ombre est calculée (bâtiments connus à moins de 60 m), 0-1
   night: boolean;   // soleil couché à l'heure de départ : l'ombre ne compte pas
@@ -36,6 +38,8 @@ export interface Ctx {
   zones: ZoneOmbre[];
   points: PointEauRepos[];
   floods: Signalement[]; // signalements de type « inondation » encore valides
+  /** Zones de pluie relevées (flaques, boue) : comptées seulement par temps de pluie. */
+  zonesPluie?: Pick<ZonePluie, 'lat' | 'lng' | 'rayon'>[];
   hour: number;
   mode: Mode;
   /** Date et heure de départ exactes (sinon : aujourd'hui à `hour` h). */
@@ -46,6 +50,42 @@ export interface Ctx {
   cloud?: number;
   /** Allure de l'utilisateur en m/s (Préférences). Absente : durées d'OpenRouteService. */
   speed?: number;
+}
+
+/** Zone à contourner : centre et rayon en mètres. */
+export interface ZoneAEviter { lat: number; lng: number; rayon: number }
+
+/**
+ * Zones à faire éviter par OpenRouteService (option avoid_polygons) : celles proches du trajet direct,
+ * hors celles qui contiennent le départ ou l'arrivée (sinon aucun tracé n'est possible). Cercle -> polygone à 12 côtés.
+ * Renvoie null s'il n'y a rien à éviter.
+ */
+export function polygonesAEviter(zones: ZoneAEviter[], o: LL, d: LL, max = 25): { type: 'MultiPolygon'; coordinates: number[][][][] } | null {
+  const proches = zones
+    .filter((z) => distToPolyline({ lat: z.lat, lng: z.lng }, [o, d]) <= 400 + z.rayon)
+    .filter((z) => haversineM(o, z) > z.rayon + 5 && haversineM(d, z) > z.rayon + 5)
+    .slice(0, max);
+  if (!proches.length) return null;
+  const coordinates = proches.map((z) => {
+    const r = z.rayon + 3; // petite marge : passer à côté, pas au bord de la flaque
+    const dLat = r / 111_320;
+    const dLng = r / (111_320 * Math.cos((z.lat * Math.PI) / 180));
+    const ring = Array.from({ length: 12 }, (_, i) => {
+      const a = (i / 12) * 2 * Math.PI;
+      return [Number((z.lng + dLng * Math.cos(a)).toFixed(6)), Number((z.lat + dLat * Math.sin(a)).toFixed(6))];
+    });
+    ring.push(ring[0]);
+    return [ring];
+  });
+  return { type: 'MultiPolygon', coordinates };
+}
+
+function haversineM(a: LL, b: LL): number {
+  const R = 6_371_000;
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
 }
 
 /** Aujourd'hui à l'heure donnée (heure locale de l'appareil). */
@@ -149,10 +189,11 @@ export class ItineraryService {
     o: LL,
     d: LL,
     zones: ZoneOmbre[],
+    aEviter: ZoneAEviter[] = [],
   ): Promise<{ cands: Candidate[]; estimated: boolean; error?: string }> {
     if (WALKWISE.orsApiKey) {
       try {
-        const cands = await this.fromOrs(o, d, zones);
+        const cands = await this.fromOrs(o, d, zones, aEviter);
         if (cands.length) return { cands, estimated: false };
       } catch (e) {
         console.error('OpenRouteService', e);
@@ -166,7 +207,7 @@ export class ItineraryService {
     return { cands: this.estimate(o, d, zones), estimated: true };
   }
 
-  private async fromOrs(o: LL, d: LL, zones: ZoneOmbre[]): Promise<Candidate[]> {
+  private async fromOrs(o: LL, d: LL, zones: ZoneOmbre[], aEviter: ZoneAEviter[]): Promise<Candidate[]> {
     // Par défaut, le profil piéton d'OpenRouteService suit la préférence « recommended », qui privilégie les rues
     // calmes et peut faire des détours : le vrai plus court vient de preference: 'shortest'. La version
     // « recommended » reste un candidat (souvent plus agréable), évalué comme les autres.
@@ -180,6 +221,10 @@ export class ItineraryService {
       .sort((a, b) => b.score - a.score)
       .slice(0, 2);
     for (const z of near) jobs.push(this.ors([o, { lat: z.lat, lng: z.lng }, d], false, 'shortest').catch(() => []));
+    // Tracé « au sec » qui contourne les zones de pluie et les inondations signalées. Toujours demandé : passer en
+    // mode Pluie ne refait pas d'appel réseau, le choix se fait parmi les candidats déjà reçus.
+    const evit = polygonesAEviter(aEviter, o, d);
+    if (evit) jobs.push(this.ors([o, d], false, 'shortest', evit).catch(() => []));
     const all = (await Promise.all(jobs)).flat();
     const seen = new Set<string>();
     return all.filter((c) => {
@@ -190,7 +235,9 @@ export class ItineraryService {
     });
   }
 
-  private async ors(coords: LL[], alternatives: boolean, preference?: 'shortest' | 'recommended'): Promise<Candidate[]> {
+  private async ors(
+    coords: LL[], alternatives: boolean, preference?: 'shortest' | 'recommended', avoid?: object,
+  ): Promise<Candidate[]> {
     const body: Record<string, unknown> = {
       coordinates: coords.map((c) => [c.lng, c.lat]),
       instructions: true,   // pour la navigation guidée
@@ -198,6 +245,7 @@ export class ItineraryService {
       units: 'm',
     };
     if (preference) body['preference'] = preference;
+    if (avoid) body['options'] = { avoid_polygons: avoid };
     if (alternatives) body['alternative_routes'] = { target_count: 3, weight_factor: 1.8, share_factor: 0.6 };
     const res = await fetch('https://api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson', {
       method: 'POST',
@@ -212,7 +260,7 @@ export class ItineraryService {
       }[];
     };
     return data.features.map((f, i) => ({
-      id: `ors-${alternatives ? 'a' : 'v'}${i}-${Math.round(f.properties.summary.distance)}`,
+      id: `ors-${avoid ? 'sec' : alternatives ? 'a' : 'v'}${i}-${Math.round(f.properties.summary.distance)}`,
       coords: f.geometry.coordinates.map(([lng, lat]) => ({ lat, lng })),
       distance: f.properties.summary.distance,
       duration: f.properties.summary.duration,
@@ -279,9 +327,10 @@ export class ItineraryService {
     const shade = prof.length ? prof.reduce((a, p) => a + p.s, 0) / prof.length : 0;
     const calc = prof.length && !night ? prof.filter((p) => p.known).length / prof.length : 0;
     const flooded = ctx.floods.filter((f) => distToPolyline(f, c.coords) <= 30).length;
+    const boue = (ctx.zonesPluie ?? []).filter((z) => distToPolyline({ lat: z.lat, lng: z.lng }, c.coords) <= z.rayon).length;
     const water = ctx.points.filter((p) => p.type === 'eau' && distToPolyline(p, c.coords) <= 50).length;
     const duration = ctx.speed && ctx.speed > 0 ? c.distance / ctx.speed : c.duration;
-    return { ...c, duration, shade, score: Math.round(shade * 100) / 10, flooded, water, calc, night };
+    return { ...c, duration, shade, score: Math.round(shade * 100) / 10, flooded, boue, risque: flooded + boue, water, calc, night };
   }
 
   choose(cands: Candidate[], ctx: Ctx): Plan {
@@ -293,7 +342,7 @@ export class ItineraryService {
     let best: Evaluated;
     if (ctx.mode === 'pluie') {
       best = ok.reduce((a, b) =>
-        b.flooded < a.flooded || (b.flooded === a.flooded && b.duration < a.duration) ? b : a);
+        b.risque < a.risque || (b.risque === a.risque && b.duration < a.duration) ? b : a);
     } else {
       const k = ctx.mode === 'canicule' ? 0.04 : 0.12; // points de score cédés par minute de détour
       const w = ctx.mode === 'canicule' ? 1 : shadeWeight(ctx.cloud);
@@ -306,7 +355,7 @@ export class ItineraryService {
     const night = short.night;
     let recommended: 'short' | 'best' = 'best';
     if (same || (night && ctx.mode !== 'pluie')) recommended = 'short';
-    else if (ctx.mode === 'pluie') recommended = best.flooded < short.flooded ? 'best' : 'short';
+    else if (ctx.mode === 'pluie') recommended = best.risque < short.risque ? 'best' : 'short';
     else if (best.duration > short.duration && best.shade - short.shade < 0.05) recommended = 'short';
     const source: Plan['source'] = ctx.ombre && !ctx.ombre.vide && Math.max(short.calc, best.calc) > 0 ? 'calcul' : 'estimation';
     const overcast = !night && ctx.mode === 'normal' && (ctx.cloud ?? 0) >= 50;

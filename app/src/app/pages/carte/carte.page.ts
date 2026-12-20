@@ -1195,7 +1195,12 @@ export class CartePage implements OnInit, OnDestroy {
     this.origin = o;
     this.fitPending = true;
     this.sheetCollapsed.set(false);
-    const res = await this.routing.fetchCandidates(this.origin, dest, this.lastZones);
+    // À contourner par temps de pluie : zones de flaques et de boue, inondations signalées (rayon 30 m)
+    const aEviter = [
+      ...this.lastZonesPluie.map((z) => ({ lat: z.lat, lng: z.lng, rayon: z.rayon })),
+      ...this.currentFloods().map((f) => ({ lat: f.lat, lng: f.lng, rayon: 30 })),
+    ];
+    const res = await this.routing.fetchCandidates(this.origin, dest, this.lastZones, aEviter);
     this.cands = res.cands;
     this.estimated.set(res.estimated);
     this.routeNote.set(res.error ?? '');
@@ -1271,6 +1276,7 @@ export class CartePage implements OnInit, OnDestroy {
       zones: this.lastZones,
       points: this.lastPoints,
       floods: this.currentFloods(),
+      zonesPluie: this.lastZonesPluie,
       hour: this.hour(),
       mode: this.mode(),
       date: dateAt(this.hour()),
@@ -1334,7 +1340,7 @@ export class CartePage implements OnInit, OnDestroy {
       let tag = '';
       let tone = '';
       if (rain) {
-        if (e.flooded > 0) { color = '#EF4444'; dash = '10 8'; tag = ' · inondé'; tone = 'bad'; }
+        if (e.risque > 0) { color = '#EF4444'; dash = '10 8'; tag = e.flooded > 0 ? ' · inondé' : ' · boue'; tone = 'bad'; }
         else { color = '#16A34A'; tag = ' · à sec'; tone = 'good'; }
       } else if (key === 'best' || plan.same) {
         color = '#16A34A';

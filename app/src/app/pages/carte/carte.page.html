@@ -350,7 +350,7 @@
       @if (loadingRoute()) {
         <p class="state">Calcul des itinéraires…</p>
       } @else if (plan(); as p) {
-        <button type="button" class="route" [class.sel]="selected() === 'short'" [class.bad]="isRain() && p.short.flooded > 0" (click)="pick('short')">
+        <button type="button" class="route" [class.sel]="selected() === 'short'" [class.bad]="isRain() && p.short.risque > 0" (click)="pick('short')">
           <span class="r-left">
             <b>Le plus court</b>
             <small>{{ km(p.short.distance) }} km</small>
@@ -361,7 +361,7 @@
           <span class="r-right">
             <b class="mins">{{ minutes(p.short.duration) }} min</b>
             @if (isRain()) {
-              @if (p.short.flooded > 0) { <span class="warn">⚠ {{ p.short.flooded }} zone(s) inondée(s)</span> } @else { <span class="ok">0 zone inondée</span> }
+              @if (p.short.risque > 0) { <span class="warn">⚠ {{ p.short.risque }} zone(s) à risque</span> } @else { <span class="ok">Au sec</span> }
             } @else {
               @if (p.night) { <span>Soleil couché</span> } @else { <span [class.ok]="p.short.shade >= 0.5" [class.low]="p.short.shade < 0.5">{{ shadePct(p.short) }} % d’ombre</span> }
             }
@@ -369,7 +369,7 @@
           @if (!isRain()) {
             <span class="bar"><i [style.width.%]="shadePct(p.short)"></i></span>
           } @else {
-            <span class="bar"><i class="rainbar" [class.red]="p.short.flooded > 0" [style.width.%]="p.short.flooded > 0 ? 55 : 100"></i></span>
+            <span class="bar"><i class="rainbar" [class.red]="p.short.risque > 0" [style.width.%]="p.short.risque > 0 ? 55 : 100"></i></span>
           }
         </button>
 
@@ -380,10 +380,10 @@
               <small>{{ km(p.best.distance) }} km</small>
               <span class="tags">
                 @if (isRain()) {
-                  @if (p.short.flooded > p.best.flooded) {
-                    <em class="tag water">Évite {{ p.short.flooded - p.best.flooded }} zone(s)</em>
+                  @if (p.short.risque > p.best.risque) {
+                    <em class="tag water">Évite {{ p.short.risque - p.best.risque }} zone(s)</em>
                   }
-                  @if (p.best.flooded === 0) { <em class="tag dark">Au sec</em> }
+                  @if (p.best.risque === 0) { <em class="tag dark">Au sec</em> }
                 } @else {
                   @if (!p.night) {
                     @if (minutes(p.best.duration) > minutes(p.short.duration)) {
@@ -398,7 +398,7 @@
             <span class="r-right">
               <b class="mins">{{ minutes(p.best.duration) }} min</b>
               @if (isRain()) {
-                <span [class.ok]="p.best.flooded === 0" class="warn-soft">{{ p.best.flooded }} zone(s) inondée(s)</span>
+                <span [class.ok]="p.best.risque === 0" class="warn-soft">{{ p.best.risque ? p.best.risque + ' zone(s) à risque' : 'Au sec' }}</span>
               } @else {
                 @if (p.night) { <span>Soleil couché</span> } @else { <span [class.ok]="p.best.shade >= 0.5" [class.low]="p.best.shade < 0.5">{{ shadePct(p.best) }} % d’ombre</span> }
               }
