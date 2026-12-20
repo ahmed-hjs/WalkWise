@@ -1,4 +1,4 @@
-// Remplit Firestore avec les données de data/*.json (points d'eau et de repos, zones d'ombre).
+// Remplit Firestore avec les données de data/*.json (points d'eau et de repos, zones d'ombre, zones de pluie).
 //
 // Émulateur (développement) — l'émulateur doit tourner (docker compose up dev firebase) :
 //   docker compose run --rm -w /workspace dev node scripts/seed.mjs
@@ -17,6 +17,7 @@ import { createSign } from 'node:crypto';
 const COLLECTIONS = {
   points_eau_repos: 'data/points_eau_repos.json',
   zones_ombre: 'data/zones_ombre.json',
+  zones_pluie: 'data/zones_pluie.json', // flaques et boue par temps de pluie (relevé terrain)
 };
 
 const args = process.argv.slice(2);
