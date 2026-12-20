@@ -544,6 +544,7 @@
         <span>Score d’ombre : {{ z.score }}/100 (0 = plein soleil)</span>
         <ion-range [min]="0" [max]="100" [step]="5" [value]="z.score" (ionInput)="majZone({ score: zoneNum($event) })"></ion-range>
       </div>
+      <p class="coords">📍 Glisse le repère pour déplacer la zone · aperçu en pointillés</p>
       @if (zoneErreur()) { <p class="err">{{ zoneErreur() }}</p> }
       <div class="buttons">
         <ion-button fill="outline" (click)="annulerZone()">Annuler</ion-button>

@@ -394,7 +394,16 @@ export class CartePage implements OnInit, OnDestroy {
       error: (e) => console.error(e),
     }));
     this.subs.add(this.zones$.subscribe({
-      next: (z) => { this.lastZones = z; this.renderZones(z); this.updateExamples(); },
+      next: (z) => {
+        this.lastZones = z;
+        // Zone en cours d'édition supprimée entre-temps (autre admin) : on ferme la fiche
+        const ed = this.zoneEdit();
+        if (ed && !z.some((x) => x.id === ed.id)) { this.zoneEdit.set(null); this.dessinerApercuZone(); }
+        this.renderZones(z);
+        this.updateExamples();
+        // Zones modifiées : l'ombre des itinéraires affichés est réévaluée (sans nouvel appel réseau)
+        if (this.view() === 'routes') this.recompute();
+      },
       error: (e) => console.error(e),
     }));
     this.subs.add(this.signalements$.subscribe({
@@ -560,8 +569,10 @@ export class CartePage implements OnInit, OnDestroy {
 
   private renderZones(zones: ZoneOmbre[]) {
     this.layers.ombre.clearLayers();
+    const enEdition = this.zoneEdit()?.id;
     for (const z of zones) {
       if (typeof z.lat !== 'number' || typeof z.lng !== 'number') continue;
+      if (z.id === enEdition) continue; // remplacée par l'aperçu pendant l'édition
       const color = scoreColor(z.score);
       const lines = [`Score d’ombre : ${z.score}/100 (estimation)`];
       if (z.exemple) lines.push('Donnée d’exemple, à remplacer');
@@ -772,6 +783,41 @@ export class CartePage implements OnInit, OnDestroy {
   zoneEdit = signal<(ZoneEdition & { id: string }) | null>(null);
   zoneErreur = signal('');
   zoneSaving = signal(false);
+  /** Aperçu de l'édition : cercle en pointillés et repère à glisser pour déplacer la zone. */
+  private zoneApercu?: L.Circle;
+  private zoneRepere?: L.Marker;
+
+  /** Redessine l'aperçu ; la zone d'origine est masquée pendant l'édition (voir renderZones). */
+  private dessinerApercuZone() {
+    const z = this.zoneEdit();
+    if (!z) {
+      this.zoneApercu?.remove();
+      this.zoneRepere?.remove();
+      this.zoneApercu = this.zoneRepere = undefined;
+      return;
+    }
+    const color = scoreColor(z.score);
+    if (!this.zoneApercu) {
+      this.zoneApercu = L.circle([z.lat, z.lng], {
+        radius: z.rayon, color, weight: 2, dashArray: '6 6', fillColor: color, fillOpacity: 0.3, interactive: false,
+      }).addTo(this.map);
+    } else {
+      this.zoneApercu.setLatLng([z.lat, z.lng]).setRadius(z.rayon).setStyle({ color, fillColor: color });
+    }
+    if (!this.zoneRepere) {
+      this.zoneRepere = L.marker([z.lat, z.lng], { draggable: true, icon: this.pin('pin', 'dark') }).addTo(this.map);
+      this.zoneRepere.on('drag', () => {
+        const ll = this.zoneRepere!.getLatLng();
+        this.zoneApercu?.setLatLng(ll);
+      });
+      this.zoneRepere.on('dragend', () => {
+        const ll = this.zoneRepere!.getLatLng();
+        this.majZone({ lat: ll.lat, lng: ll.lng });
+      });
+    } else {
+      this.zoneRepere.setLatLng([z.lat, z.lng]);
+    }
+  }
 
   editerZone(z: ZoneOmbre) {
     if (!z.id || !this.isAdmin()) return;
@@ -780,10 +826,14 @@ export class CartePage implements OnInit, OnDestroy {
     this.closeReport();
     this.zoneErreur.set('');
     this.zoneEdit.set({ id: z.id, nom: z.nom, rayon: z.rayon, score: z.score, lat: z.lat, lng: z.lng });
+    this.renderZones(this.lastZones);
+    this.dessinerApercuZone();
+    this.map.flyTo([z.lat, z.lng], Math.max(this.map.getZoom(), 17));
   }
 
   majZone(patch: Partial<ZoneEdition>) {
     this.zoneEdit.update((z) => (z ? { ...z, ...patch } : z));
+    this.dessinerApercuZone();
   }
 
   zoneNum(ev: Event): number {
@@ -797,6 +847,8 @@ export class CartePage implements OnInit, OnDestroy {
   annulerZone() {
     this.zoneEdit.set(null);
     this.zoneErreur.set('');
+    this.dessinerApercuZone();
+    this.renderZones(this.lastZones);
   }
 
   async enregistrerZone() {
@@ -809,6 +861,8 @@ export class CartePage implements OnInit, OnDestroy {
     try {
       await this.zonesSvc.modifier(z.id, z);
       this.zoneEdit.set(null);
+      this.dessinerApercuZone();
+      this.renderZones(this.lastZones);
       this.showToast('Zone d’ombre mise à jour');
     } catch (e) {
       console.error(e);
