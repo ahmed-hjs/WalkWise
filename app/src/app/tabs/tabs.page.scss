@@ -1,1 +1,14 @@
 
+
+.ww-hors-ligne {
+  padding: 6px 12px;
+  background: #1F2937;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  &.ok { background: #166534; }
+}

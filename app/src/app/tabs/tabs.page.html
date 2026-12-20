@@ -1,4 +1,11 @@
 <ion-tabs>
+  <!-- Hors ligne : bandeau juste au-dessus des onglets. En slot="bottom", il prend sa place dans la mise en page
+       (le contenu de l'écran remonte d'autant) au lieu de passer par-dessus. -->
+  @if (!connexion.enLigne()) {
+    <div slot="bottom" class="ww-hors-ligne" role="status">📡 Hors ligne · données de la dernière connexion</div>
+  } @else if (connexion.retour()) {
+    <div slot="bottom" class="ww-hors-ligne ok" role="status">✓ De nouveau en ligne</div>
+  }
   <ion-tab-bar slot="bottom">
     <ion-tab-button tab="carte">
       <ion-icon name="location-outline"></ion-icon>
