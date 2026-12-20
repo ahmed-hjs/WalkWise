@@ -458,6 +458,9 @@ button { font-family: inherit; cursor: pointer; border: 0; background: none; pad
   .ds-sub { margin: 6px 0 4px; color: var(--ww-muted); font-size: 15px; }
   h3 { margin: 16px 0 8px; font-size: 17px; font-weight: 800; color: var(--ww-ink); }
   .seg { box-shadow: none; border: 1.5px solid var(--ww-line); }
+  .seg.four button { font-size: 14px; padding-inline: 4px; }
+  .ds-go { font-size: 22px; }
+  .ds-reset { width: 100%; margin: 4px 0 10px; height: 44px; border-radius: 22px; border: 1.5px solid #A78BFA; color: #6D28D9; font-weight: 700; background: #F5F3FF; }
   .ds-hint { display: block; margin-top: 6px; color: var(--ww-muted); font-size: 13px; }
   .ds-note { margin: 14px 0 0; padding: 10px 12px; border-radius: 14px; background: #F5F3FF; color: #4C1D95; font-size: 14px; }
   .cta { margin-top: 16px; height: 54px; font-size: 19px; }

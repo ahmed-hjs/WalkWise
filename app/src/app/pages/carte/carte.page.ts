@@ -18,6 +18,7 @@ import { AuthService } from '../../core/auth.service';
 import { COLLECTIONS, NotifAdmin, PointEauRepos, ReportType, Signalement, ZoneOmbre, ZonePluie } from '../../core/models';
 import { ZonesPluieService } from '../../core/zones-pluie.service';
 import { DemoMeteo, DemoService, modeDepuisMeteo } from '../../core/demo.service';
+import { AlertesPluieService } from '../../core/alertes-pluie.service';
 import { IconName, svg } from '../../core/icons';
 import { WwIconComponent } from '../../core/ww-icon.component';
 import { REPORT_UI, ReportService, contestes, isRemoved } from '../../core/report.service';
@@ -1672,8 +1673,8 @@ export class CartePage implements OnInit, OnDestroy {
     const parts: string[] = [];
     const m = this.demo.meteo();
     if (m === 'normale') parts.push('Temps normal');
-    if (m === 'pluie') parts.push('Pluie');
-    if (m === 'chaude') parts.push('Chaleur');
+    if (m === 'pluie') parts.push('Pluvieux');
+    if (m === 'chaude') parts.push('Chaud');
     if (this.demo.moment() === 'jour') parts.push('Jour');
     if (this.demo.moment() === 'nuit') parts.push('Nuit');
     if (this.demoWalk()) parts.push('Marche simulée');
@@ -1691,6 +1692,18 @@ export class CartePage implements OnInit, OnDestroy {
 
   setDemoMeteo(m: DemoMeteo) {
     this.demo.meteo.set(m);
+  }
+
+  private readonly alertesPluie = inject(AlertesPluieService);
+  async testerAlertePluie() {
+    this.showToast(await this.alertesPluie.tester());
+  }
+
+  /** Remet tout en réel (météo, heure, marche simulée). */
+  demoReinitialiser() {
+    this.demo.meteo.set('reelle');
+    this.demo.setMoment('reel');
+    if (this.demoWalk()) this.toggleDemoWalk();
   }
 
   toggleDemoWalk() {

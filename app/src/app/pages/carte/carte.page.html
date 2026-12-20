@@ -496,13 +496,21 @@
       </div>
       <p class="ds-sub">Options de présentation : elles simulent des situations. Un utilisateur réel ne les voit pas.</p>
 
-      <h3>Météo</h3>
-      <div class="seg">
+      <h3>Météo des prochaines heures</h3>
+      <div class="seg four">
         <button type="button" [class.on]="demo.meteo() === 'reelle'" (click)="setDemoMeteo('reelle')">Réelle</button>
-        <button type="button" class="rain" [class.on]="demo.meteo() === 'pluie'" (click)="setDemoMeteo('pluie')">Pluie</button>
-        <button type="button" class="heat" [class.on]="demo.meteo() === 'chaude'" (click)="setDemoMeteo('chaude')">Canicule</button>
+        <button type="button" [class.on]="demo.meteo() === 'normale'" (click)="setDemoMeteo('normale')">☀️ Normale</button>
+        <button type="button" class="rain" [class.on]="demo.meteo() === 'pluie'" (click)="setDemoMeteo('pluie')">🌧️ Pluvieuse</button>
+        <button type="button" class="heat" [class.on]="demo.meteo() === 'chaude'" (click)="setDemoMeteo('chaude')">🔥 Chaude</button>
       </div>
-      <small class="ds-hint">Pluie : zones inondées évitées · Canicule : ombre et points d’eau privilégiés.</small>
+      <small class="ds-hint">
+        @switch (demo.meteo()) {
+          @case ('normale') { 24 °C, ciel dégagé : l’itinéraire confortable privilégie l’ombre. }
+          @case ('pluie') { 14 °C, 90 % de pluie : zones de boue et zones inondées affichées et contournées, tracé bleu. }
+          @case ('chaude') { 40 °C, UV 10 : l’ombre et les points d’eau comptent davantage, détour plus long accepté. }
+          @default { Prévisions réelles : l’app passe seule en mode Pluie (≥ 60 %) ou Canicule (≥ 35 °C). }
+        }
+      </small>
 
       <h3>Moment</h3>
       <div class="seg">
@@ -517,6 +525,16 @@
         <span class="txt"><b>Marche simulée</b><small>La position avance seule le long du trajet (sans GPS).</small></span>
         <span class="sw"><i></i></span>
       </button>
+
+      <h3>Alertes de pluie</h3>
+      <button type="button" class="ds-toggle" (click)="testerAlertePluie()">
+        <span class="txt"><b>Tester l’alerte de pluie</b><small>Notification d’essai dans 5 secondes (téléphone uniquement).</small></span>
+        <span class="ds-go">🔔</span>
+      </button>
+
+      @if (demoActive()) {
+        <button type="button" class="ds-reset" (click)="demoReinitialiser()">Tout remettre en réel</button>
+      }
 
       @if (hasExamples()) {
         <p class="ds-note">Les points et zones marqués « EXEMPLE » sont des données fictives de démonstration.</p>

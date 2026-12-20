@@ -95,6 +95,25 @@ export class AlertesPluieService {
     return this.etat() === 'accordee';
   }
 
+  /**
+   * Menu Démo : envoie tout de suite (dans 5 s) une alerte de pluie d'essai, pour la montrer sans attendre
+   * qu'il pleuve. Demande l'autorisation si besoin. Renvoie un message à afficher.
+   */
+  async tester(): Promise<string> {
+    if (!this.disponible()) return 'Alerte de pluie : sur téléphone uniquement (app Android ou iPhone).';
+    if (!(await this.autoriser())) return 'Notifications refusées : autorise-les pour WalkWise dans les réglages du téléphone.';
+    await LocalNotifications.schedule({
+      notifications: [{
+        id: ALERTE_IDS[ALERTE_IDS.length - 1], // dernier identifiant de la plage : n'écrase pas les vraies alertes proches
+        title: '🌧️ Pluie prévue demain (essai)',
+        body: '90 % de risque · 6,0 mm. WalkWise vous proposera des trajets qui évitent les zones inondées et boueuses.',
+        schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true },
+        extra: { ww: 'pluie', essai: true },
+      }],
+    });
+    return 'Alerte d’essai programmée : elle arrive dans 5 secondes (tu peux verrouiller le téléphone).';
+  }
+
   /** Prévisions quotidiennes sur 7 jours au centre de la zone pilote (Open-Meteo, gratuit, sans clé). */
   async previsions(): Promise<PrevisionsJour> {
     const { lat, lng } = WALKWISE.pilotZone.center;
