@@ -5,6 +5,7 @@ export const COLLECTIONS = {
   signalements: 'signalements',        // + sous-collection votes/{uid}
   pointsEauRepos: 'points_eau_repos',
   zonesOmbre: 'zones_ombre',
+  zonesPluie: 'zones_pluie',            // zones qui se remplissent de flaques ou de boue quand il pleut
   users: 'users',
   admins: 'admins',
   notificationsAdmin: 'notifications_admin', // écrites par le serveur de vérification à chaque publication
@@ -90,6 +91,20 @@ export interface PointEauRepos {
  * Zone d'ombre estimée (MVP) : un disque avec un score 0-100
  * (0 = plein soleil, 100 = très ombragé). Sert plus tard au calcul du score d'un itinéraire.
  */
+/**
+ * Zone à risque par temps de pluie (flaques, boue), relevée sur le terrain et gérée par l'admin.
+ * Permanente, contrairement aux signalements « inondation » (24 h). Affichée et évitée seulement quand il pleut.
+ */
+export interface ZonePluie {
+  id?: string;
+  nom: string;
+  lat: number;
+  lng: number;
+  rayon: number;          // mètres
+  source?: string;        // 'terrain', 'estimé', 'manuel'
+  updatedAt?: Timestamp;
+}
+
 export interface ZoneOmbre {
   id?: string;
   nom: string;

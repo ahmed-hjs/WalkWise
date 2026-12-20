@@ -37,6 +37,17 @@ service cloud.firestore {
         && (!('exemple' in d) || d.exemple is bool);
     }
 
+    function validZonePluie(d) {
+      return d.keys().hasAll(['nom', 'lat', 'lng', 'rayon'])
+        && d.keys().hasOnly(['nom', 'lat', 'lng', 'rayon', 'source', 'updatedAt'])
+        && d.nom is string && d.nom.size() > 0 && d.nom.size() <= 80
+        && d.lat is number && d.lat >= -90 && d.lat <= 90
+        && d.lng is number && d.lng >= -180 && d.lng <= 180
+        && d.rayon is number && d.rayon >= 5 && d.rayon <= 200
+        && (!('source' in d) || d.source is string)
+        && (!('updatedAt' in d) || d.updatedAt is timestamp);
+    }
+
     function validZone(d) {
       return d.keys().hasAll(['nom', 'lat', 'lng', 'rayon', 'score'])
         && d.keys().hasOnly(['nom', 'lat', 'lng', 'rayon', 'score', 'source', 'exemple', 'updatedAt'])
@@ -78,6 +89,13 @@ service cloud.firestore {
     match /zones_ombre/{id} {
       allow read: if true;
       allow create, update: if isAdmin() && validZone(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Zones à risque par temps de pluie (flaques, boue) : lecture publique, écriture admin
+    match /zones_pluie/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && validZonePluie(request.resource.data);
       allow delete: if isAdmin();
     }
 
