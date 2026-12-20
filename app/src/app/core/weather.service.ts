@@ -1,4 +1,5 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, signal, inject } from '@angular/core';
+import { DemoService, METEO_SIMULEE } from './demo.service';
 import * as SunCalc from 'suncalc';
 
 import type { IconName } from './icons';
@@ -49,6 +50,7 @@ export function restaurerMeteo(c: MeteoCache | null, maintenant: Date): Hourly |
 /** Météo Open-Meteo (gratuite, sans clé) + presets de simulation « Pluie » / « Canicule » du prototype. */
 @Injectable({ providedIn: 'root' })
 export class WeatherService {
+  private readonly demo = inject(DemoService);
   private hourly = signal<Hourly | null>(null);
   private loading = false;
   private loadedAt = 0;
@@ -128,10 +130,19 @@ export class WeatherService {
     };
   }
 
-  /** Météo à l'heure donnée (0-23 aujourd'hui, 24-47 demain). À appeler dans un computed : lit un signal. */
-  at(hour: number, mode: Mode = 'normal'): Wx {
-    if (mode === 'pluie') return { temp: 14, feels: 12, uv: 2, rain: 80, wind: 25, cloud: 100, night: false, live: false, sim: true };
-    if (mode === 'canicule') return { temp: 41, feels: 44, uv: 11, rain: 0, wind: 8, cloud: 0, night: false, live: false, sim: true };
+  /**
+   * Météo à l'heure donnée (0-23 aujourd'hui, 24-47 demain). À appeler dans un computed : lit un signal.
+   * Tient compte de la météo imposée par le menu Démo (sinon : prévisions réelles).
+   */
+  at(hour: number): Wx {
+    const i = Math.min(47, Math.max(0, Math.round(hour)));
+    const d = this.demo.meteo();
+    if (d !== 'reelle') return { ...METEO_SIMULEE[d], night: this.isNight(i), live: false, sim: true };
+    return this.atIndex(i);
+  }
+
+  /** Prévisions réelles, sans la simulation du menu Démo. */
+  atReel(hour: number): Wx {
     return this.atIndex(Math.min(47, Math.max(0, Math.round(hour))));
   }
 
@@ -141,14 +152,17 @@ export class WeatherService {
     for (let k = 0; k < count; k++) {
       const i = from + k * step;
       if (i > 47) break;
-      const w = this.atIndex(i);
-      if (w.live) out.push({ label: `${i % 24} h`, w });
+      const w = this.at(i);
+      if (w.live || w.sim) out.push({ label: `${i % 24} h`, w });
     }
     return out;
   }
 
   /** Première heure de pluie probable (≥ 60 %) après l'heure donnée, dans les 48 h prévues. */
   rainAlert(from: number): RainAlert | null {
+    const d = this.demo.meteo();
+    if (d === 'pluie') return { tomorrow: false, hour: (from + 1) % 24, prob: METEO_SIMULEE.pluie.rain };
+    if (d !== 'reelle') return null;
     const h = this.hourly();
     if (!h) return null;
     for (let i = from + 1; i < h.rain.length; i++) {

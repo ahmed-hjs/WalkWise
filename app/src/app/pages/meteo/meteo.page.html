@@ -6,7 +6,10 @@
       <p class="stale" role="status">Dernière météo reçue {{ depuisTexte(t) }} (pas encore de mise à jour)</p>
     }
 
-    @if (now().live) {
+    @if (now().sim) {
+      <p class="stale" role="status">🎬 Météo simulée par le menu Démo</p>
+    }
+    @if (now().live || now().sim) {
       <section class="hero" [class.rain]="rainy()">
         <div class="hero-main">
           <div class="temp">{{ now().temp }} °C</div>

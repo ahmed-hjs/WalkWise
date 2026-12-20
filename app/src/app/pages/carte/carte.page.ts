@@ -17,6 +17,7 @@ import { useEmulators } from '../../core/firebase.config';
 import { AuthService } from '../../core/auth.service';
 import { COLLECTIONS, NotifAdmin, PointEauRepos, ReportType, Signalement, ZoneOmbre, ZonePluie } from '../../core/models';
 import { ZonesPluieService } from '../../core/zones-pluie.service';
+import { DemoMeteo, DemoService, modeDepuisMeteo } from '../../core/demo.service';
 import { IconName, svg } from '../../core/icons';
 import { WwIconComponent } from '../../core/ww-icon.component';
 import { REPORT_UI, ReportService, contestes, isRemoved } from '../../core/report.service';
@@ -281,10 +282,10 @@ export class CartePage implements OnInit, OnDestroy {
   /** Heure actuelle en heures décimales (13,2 = 13 h 12). */
   private nowFrac = computed(() => this.now().getHours() + this.now().getMinutes() / 60);
   private clock = setInterval(() => this.now.set(new Date()), 60_000);
-  mapWeather = computed(() => this.weather.at(this.now().getHours(), this.mode()));
+  mapWeather = computed(() => this.weather.at(this.now().getHours()));
   mapWeatherText = computed(() => {
     const w = this.mapWeather();
-    return w.live ? `${w.temp} °C · UV ${w.uv} · ${this.weather.label(w)}` : 'Météo indisponible';
+    return w.live || w.sim ? `${w.temp} °C · UV ${w.uv} · ${this.weather.label(w)}` : 'Météo indisponible';
   });
 
   // ---------- Recherche de destination (écran 3) ----------
@@ -312,7 +313,18 @@ export class CartePage implements OnInit, OnDestroy {
     return `${Math.floor(tot / 60) % 24}:${String(tot % 60).padStart(2, '0')}`;
   };
   rangeMid = computed(() => (this.rangeMin() + this.rangeMax()) / 2);
-  mode = signal<Mode>('normal');
+  /**
+   * Mode du calcul d'itinéraire : imposé par le menu Démo, ou déduit de la vraie météo à l'heure de départ
+   * (pluie probable : zones inondées et boueuses évitées ; forte chaleur : ombre et points d'eau privilégiés).
+   */
+  readonly demo = inject(DemoService);
+  mode = computed<Mode>(() => {
+    const d = this.demo.meteo();
+    if (d === 'pluie') return 'pluie';
+    if (d === 'chaude') return 'canicule';
+    if (d === 'normale') return 'normal';
+    return modeDepuisMeteo(this.weather.atReel(this.hour()));
+  });
   dest = signal<Dest | null>(null);
   originName = signal('Ma position');
   /** Point de départ choisi par l'utilisateur ; null = position GPS. */
@@ -332,7 +344,7 @@ export class CartePage implements OnInit, OnDestroy {
   private userPicked = false;
   private origin: LL | null = null;
 
-  wx = computed(() => this.weather.at(this.hour(), this.mode()));
+  wx = computed(() => this.weather.at(this.hour()));
   wxChip = computed(() => {
     const w = this.wx();
     if (!w.live && !w.sim) return 'Météo n/d';
@@ -363,6 +375,16 @@ export class CartePage implements OnInit, OnDestroy {
   private draftCircle?: L.Circle;
 
   constructor() {
+    // Mode Pluie / Canicule (démo ou vraie météo) : fond de carte et itinéraires
+    let modePrec: Mode | null = null;
+    effect(() => {
+      const m = this.mode();
+      untracked(() => {
+        if (modePrec !== null && m !== modePrec && this.mapEl) this.onModeChange();
+        else if (this.mapEl) this.syncMapMode();
+        modePrec = m;
+      });
+    });
     // Zones de pluie : affichées dès qu'il pleut (ou en mode admin)
     effect(() => {
       this.isRain();
@@ -1227,11 +1249,12 @@ export class CartePage implements OnInit, OnDestroy {
     return this.lastSignalements.filter((s) => s.type === 'inondation');
   }
 
-  setMode(m: Mode) {
-    this.fitPending = true;
-    this.mode.set(m);
-    this.userPicked = false;
+  /** Le mode a changé (menu Démo, curseur d'heure, nouvelles prévisions) : carte et choix d'itinéraire suivent. */
+  private onModeChange() {
     this.syncMapMode();
+    if (this.view() !== 'routes') return;
+    this.fitPending = true;
+    this.userPicked = false;
     this.recompute();
   }
 
@@ -1281,7 +1304,7 @@ export class CartePage implements OnInit, OnDestroy {
       mode: this.mode(),
       date: dateAt(this.hour()),
       ombre: this.ombre.index(),
-      cloud: this.wx().live ? this.wx().cloud : undefined,
+      cloud: this.wx().live || this.wx().sim ? this.wx().cloud : undefined,
       speed: this.prefs.vitesse(),
     };
   }
@@ -1633,12 +1656,14 @@ export class CartePage implements OnInit, OnDestroy {
   /** Libellé du bouton : « Démo », ou « Démo · Pluie » quand une simulation est active. */
   demoLabel = computed(() => {
     const parts: string[] = [];
-    if (this.mode() === 'pluie') parts.push('Pluie');
-    if (this.mode() === 'canicule') parts.push('Canicule');
+    const m = this.demo.meteo();
+    if (m === 'normale') parts.push('Temps normal');
+    if (m === 'pluie') parts.push('Pluie');
+    if (m === 'chaude') parts.push('Chaleur');
     if (this.demoWalk()) parts.push('Marche simulée');
     return parts.length ? `Démo · ${parts.join(' · ')}` : 'Démo';
   });
-  demoActive = computed(() => this.mode() !== 'normal' || this.demoWalk());
+  demoActive = computed(() => this.demo.meteo() !== 'reelle' || this.demoWalk());
 
   /** Téléphone relié aux émulateurs de l'ordinateur : l'adresse de l'ordinateur est modifiable ici. */
   readonly devHostEditable = Capacitor.isNativePlatform() && useEmulators();
@@ -1648,9 +1673,8 @@ export class CartePage implements OnInit, OnDestroy {
     location.reload(); // Firebase se reconnecte au démarrage avec la nouvelle adresse
   }
 
-  setDemoMode(m: Mode) {
-    if (this.view() === 'routes') this.setMode(m);
-    else { this.mode.set(m); this.syncMapMode(); }
+  setDemoMeteo(m: DemoMeteo) {
+    this.demo.meteo.set(m);
   }
 
   toggleDemoWalk() {
