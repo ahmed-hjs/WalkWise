@@ -2,6 +2,9 @@
   <div class="page">
     <h1>Météo & infos</h1>
     <p class="sub">Zone pilote · Ariana</p>
+    @if (weather.depuisCache(); as t) {
+      <p class="stale" role="status">Dernière météo reçue {{ depuisTexte(t) }} (pas encore de mise à jour)</p>
+    }
 
     @if (now().live) {
       <section class="hero" [class.rain]="rainy()">

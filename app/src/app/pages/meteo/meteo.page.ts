@@ -22,6 +22,13 @@ export class MeteoPage {
   private router = inject(Router);
   readonly weather = inject(WeatherService);
 
+  /** « à 14 h 10 » aujourd'hui, « hier à 21 h 05 » sinon. */
+  depuisTexte(ms: number): string {
+    const d = new Date(ms);
+    const h = `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`;
+    return new Date().toDateString() === d.toDateString() ? `à ${h}` : `hier à ${h}`;
+  }
+
   private points = toSignal(
     collectionData(collection(this.firestore, COLLECTIONS.pointsEauRepos), { idField: 'id' }) as unknown as Observable<
       PointEauRepos[]

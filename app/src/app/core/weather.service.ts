@@ -19,12 +19,56 @@ interface Hourly { temp: number[]; feels: number[]; uv: number[]; rain: number[]
 
 const EMPTY: Wx = { temp: 0, feels: 0, uv: 0, rain: 0, wind: 0, cloud: 0, night: false, live: false, sim: false };
 
+const CACHE_KEY = 'ww.meteo';
+/** Dernière météo reçue, gardée sur l'appareil pour le mode hors ligne. */
+export interface MeteoCache { jour: string; savedAt: number; hourly: Hourly; }
+
+/** 'AAAA-MM-JJ' de la date locale. */
+export function jourLocal(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Remet la météo gardée à l'heure d'aujourd'hui : les tableaux commencent à 00 h du jour où ils ont été reçus ;
+ * reçus hier, on décale de 24 h (il reste les prévisions de la journée). Plus vieux : inutilisable.
+ */
+export function restaurerMeteo(c: MeteoCache | null, maintenant: Date): Hourly | null {
+  if (!c?.hourly?.temp?.length || !c.jour) return null;
+  const [y, m, d] = c.jour.split('-').map(Number);
+  const jours = Math.round((new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate()).getTime()
+    - new Date(y, m - 1, d).getTime()) / 86_400_000);
+  if (!(jours === 0 || jours === 1)) return null;
+  const k = jours * 24;
+  const h = c.hourly;
+  return {
+    temp: h.temp.slice(k), feels: h.feels.slice(k), uv: h.uv.slice(k),
+    rain: h.rain.slice(k), wind: h.wind.slice(k), cloud: h.cloud.slice(k),
+  };
+}
+
 /** Météo Open-Meteo (gratuite, sans clé) + presets de simulation « Pluie » / « Canicule » du prototype. */
 @Injectable({ providedIn: 'root' })
 export class WeatherService {
   private hourly = signal<Hourly | null>(null);
   private loading = false;
   private loadedAt = 0;
+  /** Heure de réception de la météo affichée quand elle vient de la copie locale (hors ligne), sinon null. */
+  readonly depuisCache = signal<number | null>(null);
+
+  constructor() {
+    // Au démarrage, en attendant le réseau (ou sans réseau) : la dernière météo reçue
+    this.restaurer();
+  }
+
+  private restaurer(): boolean {
+    let c: MeteoCache | null = null;
+    try { c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch { c = null; }
+    const h = restaurerMeteo(c, new Date());
+    if (!h || !c) return false;
+    this.hourly.set(h);
+    this.depuisCache.set(c.savedAt);
+    return true;
+  }
 
   /** Charge 2 jours de prévisions heure par heure (index 0 = aujourd'hui 00 h). Recharge après 30 min. */
   async load() {
@@ -45,17 +89,24 @@ export class WeatherService {
           precipitation_probability: number[]; wind_speed_10m: number[]; cloud_cover?: number[];
         };
       };
-      this.hourly.set({
+      const h: Hourly = {
         temp: d.hourly.temperature_2m,
         feels: d.hourly.apparent_temperature,
         uv: d.hourly.uv_index,
         rain: d.hourly.precipitation_probability,
         wind: d.hourly.wind_speed_10m,
         cloud: d.hourly.cloud_cover ?? [],
-      });
+      };
+      this.hourly.set(h);
+      this.depuisCache.set(null);
       this.loadedAt = Date.now();
+      try {
+        const c: MeteoCache = { jour: jourLocal(new Date()), savedAt: this.loadedAt, hourly: h };
+        localStorage.setItem(CACHE_KEY, JSON.stringify(c));
+      } catch { /* stockage plein ou indisponible : pas de copie locale */ }
     } catch (e) {
       console.error('Météo indisponible', e);
+      if (this.depuisCache() === null && !this.hourly()) this.restaurer();
     } finally {
       this.loading = false;
     }

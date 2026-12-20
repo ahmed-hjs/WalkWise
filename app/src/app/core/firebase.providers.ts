@@ -2,7 +2,8 @@ import { Capacitor } from '@capacitor/core';
 import { getApp, initializeApp, provideFirebaseApp } from '@angular/fire/app';
 import { connectAuthEmulator, getAuth, initializeAuth, provideAuth } from '@angular/fire/auth';
 import { indexedDBLocalPersistence } from 'firebase/auth';
-import { connectFirestoreEmulator, getFirestore, provideFirestore } from '@angular/fire/firestore';
+import { connectFirestoreEmulator, provideFirestore } from '@angular/fire/firestore';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
 import { devHost } from './dev-host';
 import { firebaseConfig, useEmulators } from './firebase.config';
 
@@ -27,7 +28,11 @@ export function provideWalkwiseFirebase() {
       return auth;
     }),
     provideFirestore(() => {
-      const firestore = getFirestore();
+      // Copie locale persistante (IndexedDB) : hors ligne, la carte garde les derniers points d'eau, zones d'ombre
+      // et signalements reçus. Les lectures « depuis le serveur » (stats du Profil) restent explicites.
+      const firestore = initializeFirestore(getApp(), {
+        localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+      });
       if (useEmu) {
         connectFirestoreEmulator(firestore, host, 8080);
       }
