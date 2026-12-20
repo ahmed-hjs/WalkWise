@@ -7,7 +7,11 @@
 //   docker compose run --rm -w /workspace dev node scripts/seed.mjs --prod secrets/service-account.json
 //
 // Les documents gardent l'identifiant de data/*.json : relancer le script met à jour sans créer de doublons.
-import { readFile } from 'node:fs/promises';
+//
+// --purge-exemples : supprime d'abord les données d'exemple (champ exemple: true ou identifiant « exemple-… »)
+// encore présentes dans la base. Les documents ajoutés depuis l'app par l'admin ne sont pas touchés.
+//   docker compose run --rm -w /workspace dev node scripts/seed.mjs --prod secrets/service-account.json --purge-exemples
+import { access, readFile } from 'node:fs/promises';
 import { createSign } from 'node:crypto';
 
 const COLLECTIONS = {
@@ -18,6 +22,7 @@ const COLLECTIONS = {
 const args = process.argv.slice(2);
 const iProd = args.indexOf('--prod');
 const prod = iProd >= 0;
+const purger = args.includes('--purge-exemples');
 
 function toValue(v) {
   if (v === null) return { nullValue: null };
@@ -63,7 +68,37 @@ if (prod) {
   console.log(`Projet : ${PROJECT} (émulateur ${HOST})`);
 }
 
+/** Données d'exemple restées dans la base : champ exemple à true ou identifiant « exemple-… ». */
+async function purgerExemples(collection) {
+  let token = '';
+  let n = 0;
+  do {
+    const res = await fetch(`${BASE}/${collection}?pageSize=300${token ? `&pageToken=${encodeURIComponent(token)}` : ''}`, {
+      headers: { Authorization: AUTH },
+    });
+    if (!res.ok) { console.error(`ÉCHEC lecture ${collection} : ${res.status} ${await res.text()}`); process.exit(1); }
+    const page = await res.json();
+    for (const d of page.documents ?? []) {
+      const id = d.name.split('/').pop();
+      if (!(d.fields?.exemple?.booleanValue === true || id.startsWith('exemple-'))) continue;
+      const del = await fetch(`${BASE}/${collection}/${id}`, { method: 'DELETE', headers: { Authorization: AUTH } });
+      if (!del.ok) { console.error(`ÉCHEC suppression ${collection}/${id} : ${del.status}`); process.exit(1); }
+      console.log(`supprimé  ${collection}/${id}`);
+      n++;
+    }
+    token = page.nextPageToken ?? '';
+  } while (token);
+  return n;
+}
+
+if (purger) {
+  let total = 0;
+  for (const collection of Object.keys(COLLECTIONS)) total += await purgerExemples(collection);
+  console.log(`${total} donnée(s) d'exemple supprimée(s).`);
+}
+
 for (const [collection, file] of Object.entries(COLLECTIONS)) {
+  try { await access(file); } catch { console.log(`(pas de fichier ${file} : ${collection} ignorée)`); continue; }
   const docs = JSON.parse(await readFile(file, 'utf8'));
   for (const { id, ...data } of docs) {
     const fields = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, toValue(v)]));
