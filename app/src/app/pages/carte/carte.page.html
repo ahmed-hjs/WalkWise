@@ -593,6 +593,12 @@
           <ion-range [min]="0" [max]="100" [step]="5" [value]="draft().score" (ionInput)="setScore($event)"></ion-range>
         </div>
       }
+      @if (draft().kind === 'pluie') {
+        <div class="row">
+          <span>Rayon : {{ draft().rayon }} m (flaques ou boue quand il pleut)</span>
+          <ion-range [min]="5" [max]="100" [step]="5" [value]="draft().rayon" (ionInput)="setRayon($event)"></ion-range>
+        </div>
+      }
 
       <p class="coords">📍 {{ coords() }} · glisse le repère pour ajuster</p>
       @if (adminError()) {

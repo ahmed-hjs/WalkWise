@@ -15,7 +15,8 @@ import { WALKWISE } from '../../core/walkwise.config';
 import { devHost, setDevHost } from '../../core/dev-host';
 import { useEmulators } from '../../core/firebase.config';
 import { AuthService } from '../../core/auth.service';
-import { COLLECTIONS, NotifAdmin, PointEauRepos, ReportType, Signalement, ZoneOmbre } from '../../core/models';
+import { COLLECTIONS, NotifAdmin, PointEauRepos, ReportType, Signalement, ZoneOmbre, ZonePluie } from '../../core/models';
+import { ZonesPluieService } from '../../core/zones-pluie.service';
 import { IconName, svg } from '../../core/icons';
 import { WwIconComponent } from '../../core/ww-icon.component';
 import { REPORT_UI, ReportService, contestes, isRemoved } from '../../core/report.service';
@@ -34,7 +35,7 @@ import { ALTITUDE_MIN, soleil } from '../../core/ombre';
 import * as SunCalc from 'suncalc';
 
 type LayerKey = 'eau' | 'signalements' | 'ombre';
-type DraftKind = 'eau' | 'banc' | 'abri' | 'ombre';
+type DraftKind = 'eau' | 'banc' | 'abri' | 'ombre' | 'pluie';
 type View = 'map' | 'search' | 'routes' | 'nav';
 type Tone = 'blue' | 'amber' | 'red' | 'dark';
 type HourChoice = 'now' | 'p2' | 'p4' | 'other';
@@ -55,7 +56,11 @@ const KINDS: { id: DraftKind; emoji: string; label: string }[] = [
   { id: 'banc', emoji: '🪑', label: 'Banc' },
   { id: 'abri', emoji: '⛱️', label: 'Abri' },
   { id: 'ombre', emoji: '🌳', label: "Zone d'ombre" },
+  { id: 'pluie', emoji: '🌧️', label: 'Zone de pluie' },
 ];
+
+/** Zones de pluie (flaques, boue) : brun, en pointillés. */
+const PLUIE_STYLE: L.CircleMarkerOptions = { color: '#92400E', weight: 2, dashArray: '4 4', fillColor: '#B45309', fillOpacity: 0.28 };
 
 const scoreColor = (score: number) => (score >= 70 ? '#16A34A' : score >= 40 ? '#F59E0B' : '#EF4444');
 const RECENTS_KEY = 'ww.recents';
@@ -92,6 +97,9 @@ export class CartePage implements OnInit, OnDestroy {
   private zones$ = collectionData(
     collection(this.firestore, COLLECTIONS.zonesOmbre), { idField: 'id' },
   ) as unknown as Observable<ZoneOmbre[]>;
+  private zonesPluie$ = collectionData(
+    collection(this.firestore, COLLECTIONS.zonesPluie), { idField: 'id' },
+  ) as unknown as Observable<ZonePluie[]>;
   private signalements$ = collectionData(
     query(collection(this.firestore, COLLECTIONS.signalements), where('expiresAt', '>', Timestamp.now())),
     { idField: 'id' },
@@ -248,6 +256,10 @@ export class CartePage implements OnInit, OnDestroy {
     ombre: L.layerGroup(),
   };
   private routeLayer = L.layerGroup();
+  /** Zones de pluie : visibles seulement quand il pleut (ou en mode admin, pour les gérer). */
+  private pluieLayer = L.layerGroup();
+  protected lastZonesPluie: ZonePluie[] = [];
+  private readonly zonesPluieSvc = inject(ZonesPluieService);
   private subs = new Subscription();
   private meMarker?: L.Marker;
   private meLL?: L.LatLng;
@@ -351,6 +363,12 @@ export class CartePage implements OnInit, OnDestroy {
   private draftCircle?: L.Circle;
 
   constructor() {
+    // Zones de pluie : affichées dès qu'il pleut (ou en mode admin)
+    effect(() => {
+      this.isRain();
+      this.adminMode();
+      untracked(() => this.applyPluieLayer());
+    });
     // Admin : suivre les nouveaux signalements publiés (notification + suppression manuelle)
     effect(() => this.watchNotifs(this.isAdmin()));
     // Mode nuit : fond de carte sombre du coucher au lever du soleil (comme les modes Pluie et Canicule)
@@ -403,6 +421,14 @@ export class CartePage implements OnInit, OnDestroy {
         this.renderZones(z);
         this.updateExamples();
         // Zones modifiées : l'ombre des itinéraires affichés est réévaluée (sans nouvel appel réseau)
+        if (this.view() === 'routes') this.recompute();
+      },
+      error: (e) => console.error(e),
+    }));
+    this.subs.add(this.zonesPluie$.subscribe({
+      next: (z) => {
+        this.lastZonesPluie = z;
+        this.renderZonesPluie(z);
         if (this.view() === 'routes') this.recompute();
       },
       error: (e) => console.error(e),
@@ -488,6 +514,7 @@ export class CartePage implements OnInit, OnDestroy {
     Object.values(this.layers).forEach((l) => l.addTo(this.map));
     this.routeLayer.addTo(this.map);
     this.applyLayers();
+    this.applyPluieLayer();
 
     // Recalcule la taille de la carte quand son conteneur change de taille
     new ResizeObserver(() => this.map?.invalidateSize()).observe(el);
@@ -506,6 +533,26 @@ export class CartePage implements OnInit, OnDestroy {
       if (want && !has) this.layers[k].addTo(this.map);
       if (!want && has) this.map.removeLayer(this.layers[k]);
     });
+  }
+
+  /** Quand il pleut (vraie météo ou démo), ou en mode admin : zones de flaques et de boue, y compris sur les itinéraires. */
+  private applyPluieLayer() {
+    if (!this.map) return;
+    const want = this.isRain() || this.adminMode() !== 'off';
+    const has = this.map.hasLayer(this.pluieLayer);
+    if (want && !has) this.pluieLayer.addTo(this.map);
+    if (!want && has) this.map.removeLayer(this.pluieLayer);
+  }
+
+  private renderZonesPluie(zones: ZonePluie[]) {
+    this.pluieLayer.clearLayers();
+    for (const z of zones) {
+      if (typeof z.lat !== 'number' || typeof z.lng !== 'number') continue;
+      L.circle([z.lat, z.lng], { ...PLUIE_STYLE, radius: z.rayon })
+        .bindPopup(this.popup(z.nom, ['Flaques ou boue par temps de pluie', `Rayon ${z.rayon} m`],
+          { col: COLLECTIONS.zonesPluie, id: z.id }))
+        .addTo(this.pluieLayer);
+    }
   }
 
   private updateExamples() {
@@ -706,10 +753,14 @@ export class CartePage implements OnInit, OnDestroy {
         radius: d.rayon, color, weight: 2, fillColor: color, fillOpacity: 0.3, interactive: false,
       }).addTo(this.map);
     }
+    if (d.kind === 'pluie' && pos) {
+      this.draftCircle = L.circle(pos, { ...PLUIE_STYLE, radius: d.rayon, interactive: false }).addTo(this.map);
+    }
   }
 
   setKind(kind: DraftKind) {
-    this.draft.update((d) => ({ ...d, kind }));
+    // Zone de pluie : rayon par défaut plus petit (une flaque, un passage boueux)
+    this.draft.update((d) => ({ ...d, kind, rayon: kind === 'pluie' ? 20 : d.kind === 'pluie' ? 80 : d.rayon }));
     this.redrawDraftCircle();
   }
 
@@ -756,6 +807,11 @@ export class CartePage implements OnInit, OnDestroy {
     this.saving.set(true);
     this.adminError.set('');
     try {
+      if (d.kind === 'pluie') {
+        await this.zonesPluieSvc.ajouter({ nom, lat, lng, rayon: d.rayon });
+        this.cancel();
+        return;
+      }
       await runInInjectionContext(this.injector, () =>
         d.kind === 'ombre'
           ? addDoc(collection(this.firestore, COLLECTIONS.zonesOmbre), {
@@ -772,7 +828,7 @@ export class CartePage implements OnInit, OnDestroy {
       this.adminError.set(
         code === 'permission-denied'
           ? 'Refusé par la base : ce compte n’est pas reconnu comme administrateur (email non vérifié ?).'
-          : 'Enregistrement impossible : ' + (code || 'erreur inconnue'),
+          : 'Enregistrement impossible : ' + (code || (e as Error)?.message || 'erreur inconnue'),
       );
     } finally {
       this.saving.set(false);
