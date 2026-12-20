@@ -20,6 +20,7 @@ import { IconName, svg } from '../../core/icons';
 import { WwIconComponent } from '../../core/ww-icon.component';
 import { REPORT_UI, ReportService, contestes, isRemoved } from '../../core/report.service';
 import { ZoneEdition, ZonesService, validerZone } from '../../core/zones.service';
+import { ConnexionService } from '../../core/connexion.service';
 import { ReportSheetComponent } from './report-sheet.component';
 import { PrefsService } from '../../core/prefs.service';
 import { Mode, WeatherService } from '../../core/weather.service';
@@ -911,10 +912,13 @@ export class CartePage implements OnInit, OnDestroy {
     this.searched.set(false);
   }
 
+  /** Hors ligne : pas de recherche d'adresse (Nominatim) ; lieux récents et points d'eau restent proposés. */
+  readonly connexion = inject(ConnexionService);
+
   onQuery(value: string) {
     this.query.set(value);
     clearTimeout(this.searchTimer);
-    if (value.trim().length < 3) {
+    if (value.trim().length < 3 || !this.connexion.enLigne()) {
       this.results.set([]);
       this.searched.set(false);
       return;

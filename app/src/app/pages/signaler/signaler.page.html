@@ -114,7 +114,9 @@
         @if (error()) {
           <p class="err" role="alert">{{ error() }}</p>
         }
-        @if (!type()) {
+        @if (!connexion.enLigne()) {
+          <p class="err" role="status">📡 Hors ligne : l’envoi reprendra dès le retour du réseau (la photo est vérifiée en ligne). Votre saisie est gardée.</p>
+        } @else if (!type()) {
           <p class="note">Choisissez d’abord ce qui se passe.</p>
         } @else if (!photo()) {
           <p class="note">Prenez une photo du problème pour valider.</p>

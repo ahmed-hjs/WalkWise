@@ -11,6 +11,7 @@ import {
 } from '../../core/report.service';
 import { WALKWISE } from '../../core/walkwise.config';
 import { WwIconComponent } from '../../core/ww-icon.component';
+import { ConnexionService } from '../../core/connexion.service';
 
 type Step = 'form' | 'done';
 type PosKind = 'gps' | 'manual' | 'photo' | 'none';
@@ -93,7 +94,10 @@ export class SignalerPage implements OnDestroy {
   adjusting = signal(false);
   private adjMap?: L.Map;
 
-  canSubmit = computed(() => !!this.type() && !!this.pos() && !!this.photo() && !this.submitting() && !this.photoBusy());
+  /** Hors ligne : la photo ne peut pas être vérifiée, l'envoi attend le retour du réseau (le formulaire est gardé). */
+  readonly connexion = inject(ConnexionService);
+  canSubmit = computed(() =>
+    !!this.type() && !!this.pos() && !!this.photo() && !this.submitting() && !this.photoBusy() && this.connexion.enLigne());
 
   ionViewWillEnter() {
     // Position choisie à la main ou lieu de la photo : on la garde ; sinon on redemande la position actuelle

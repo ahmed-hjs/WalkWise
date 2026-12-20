@@ -2,6 +2,7 @@ import { Component, OnDestroy, computed, effect, inject, input, output, signal, 
 import { Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
+import { ConnexionService } from '../../core/connexion.service';
 import { REPORT_TTL_HOURS, Signalement, Vote } from '../../core/models';
 import {
   REPORT_UI, ReportService, VoteValue, isVerified, placeName,
@@ -27,6 +28,8 @@ export class ReportSheetComponent implements OnDestroy {
   private reports = inject(ReportService);
   private router = inject(Router);
   readonly auth = inject(AuthService);
+  /** Hors ligne : pas de vote (il serait mis en attente sans que l'utilisateur le sache). */
+  readonly connexion = inject(ConnexionService);
 
   report = input.required<Signalement>();
   /** Distance depuis l'utilisateur en mètres (null si sa position est inconnue). */

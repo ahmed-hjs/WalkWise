@@ -209,7 +209,10 @@
       }
       }
 
-      @if (query().trim().length >= 3) {
+      @if (!connexion.enLigne()) {
+        <p class="empty">📡 Hors ligne : la recherche d’adresse est indisponible. Choisis un lieu récent ou un point d’eau ci-dessous.</p>
+      }
+      @if (query().trim().length >= 3 && connexion.enLigne()) {
         @if (searching()) {
           <p class="empty">Recherche…</p>
         } @else if (results().length) {

@@ -66,6 +66,7 @@ button { font-family: inherit; cursor: pointer; border: 0; background: none; pad
 }
 
 .ask { margin: 18px 0 10px; font-size: 19px; font-weight: 800; color: var(--ww-ink); }
+.offline { margin: -4px 0 10px; font-size: 15px; color: var(--ww-muted); }
 
 .actions { display: flex; gap: 12px; }
 .btn {

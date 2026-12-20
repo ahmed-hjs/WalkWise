@@ -69,9 +69,10 @@
     </div>
   } @else {
     <p class="ask">Ce signalement est-il toujours d’actualité ?</p>
+    @if (!connexion.enLigne()) { <p class="offline">📡 Hors ligne : vote possible au retour du réseau.</p> }
     <div class="actions">
-      <button type="button" class="btn ok" [disabled]="busy()" (click)="vote('confirm')"><ww-icon name="check" [size]="24" [stroke]="3" /> Confirmer</button>
-      <button type="button" class="btn ko" [disabled]="busy()" (click)="vote('infirm')"><ww-icon name="close" [size]="24" [stroke]="3" /> Infirmer</button>
+      <button type="button" class="btn ok" [disabled]="busy() || !connexion.enLigne()" (click)="vote('confirm')"><ww-icon name="check" [size]="24" [stroke]="3" /> Confirmer</button>
+      <button type="button" class="btn ko" [disabled]="busy() || !connexion.enLigne()" (click)="vote('infirm')"><ww-icon name="close" [size]="24" [stroke]="3" /> Infirmer</button>
     </div>
   }
 
