@@ -123,9 +123,19 @@
         } @else {
           <p class="note">Votre signalement reste visible 24 h pour la communauté.</p>
         }
-        <button type="button" class="cta" [disabled]="!canSubmit()" (click)="submit()">
-          <ww-icon name="check" [size]="26" [stroke]="2.6" /> {{ submitting() ? 'Vérification de la photo…' : 'Valider le signalement' }}
-        </button>
+        <div class="cta-row">
+          <button type="button" class="cta" [disabled]="!canSubmit()" (click)="submit()">
+            <ww-icon name="check" [size]="26" [stroke]="2.6" /> {{ submitting() ? 'Vérification de la photo…' : 'Valider le signalement' }}
+          </button>
+          @if (auth.isAdmin()) {
+            <!-- Mode démo (admin) : publié sans vérification IA, visible une heure -->
+            <button type="button" class="demo-pub" [disabled]="!canSubmit()" (click)="submit(true)"
+              title="Démo : publier sans vérification IA (1 h)" aria-label="Démo : publier sans vérification IA, pour une heure">🎬</button>
+          }
+        </div>
+        @if (auth.isAdmin()) {
+          <p class="demo-hint">🎬 Démo (admin) : publie sans vérification IA, visible 1 h.</p>
+        }
       </div>
     </div>
 
@@ -149,7 +159,7 @@
       <div class="page done">
         <div class="ok-ring"><span class="ok-dot"><ww-icon name="check" [size]="64" [stroke]="2.6" /></span></div>
         <h1 class="thanks">Merci !</h1>
-        <p class="sub center">Votre signalement a été envoyé et sera visible par la communauté pendant 24 h.</p>
+        <p class="sub center">{{ d.demo ? 'Signalement de démonstration publié : il sera visible pendant 1 h.' : 'Votre signalement a été envoyé et sera visible par la communauté pendant 24 h.' }}</p>
 
         <section class="recap">
           <div class="r-top">
@@ -160,7 +170,8 @@
           <div class="r-line"><i class="dot"></i> Statut · Publié à l'instant</div>
           <div class="r-line">
             <ww-icon name="check" [size]="22" />
-            @if (d.verif === 'conforme') { Photo vérifiée (lieu, heure et contenu) }
+            @if (d.demo) { Mode démo · publié sans vérification IA }
+            @else if (d.verif === 'conforme') { Photo vérifiée (lieu, heure et contenu) }
             @else if (d.verif === 'incertain') { Lieu et heure vérifiés · photo à confirmer par la communauté }
             @else { Lieu et heure vérifiés · analyse de la photo indisponible }
           </div>

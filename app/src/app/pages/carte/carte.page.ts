@@ -125,7 +125,7 @@ export class CartePage implements OnInit, OnDestroy {
   notifBusy = signal('');
   private notifSub?: Subscription;
   readonly verdictLabel: Record<string, string> = {
-    conforme: 'Photo vérifiée par l’IA', incertain: 'IA incertaine (2e photo)', non_verifie: 'Non analysée (IA indisponible)',
+    conforme: 'Photo vérifiée par l’IA', incertain: 'IA incertaine (2e photo)', non_verifie: 'Non analysée (IA indisponible)', demo: 'Démo · sans IA (1 h)',
   };
 
   // ---------- Admin : signalements contestés (autant d'« Infirmer » que de « Confirmer », ou plus) ----------

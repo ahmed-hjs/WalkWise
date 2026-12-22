@@ -103,7 +103,7 @@ test('métadonnées : position du téléphone relevée à un autre moment -> ref
 
 // ---------- Jeton ----------
 test('jeton émulateur accepté, mauvais projet refusé', async () => {
-  assert.deepEqual(await verifierJeton(jeton('abc'), cfg), { uid: 'abc', email: 'a@b.tn' });
+  assert.deepEqual(await verifierJeton(jeton('abc'), cfg), { uid: 'abc', email: 'a@b.tn', emailVerifie: false });
   assert.equal(await verifierJeton(jeton('abc', { aud: 'autre' }), cfg), null);
   // Hors émulateur, un jeton non signé est refusé
   assert.equal(await verifierJeton(jeton('abc'), { ...cfg, emulateur: false }), null);
@@ -221,4 +221,33 @@ test('jeton signé RS256 (vrai projet) : signature vérifiée avec les clés pub
   } finally {
     globalThis.fetch = avant;
   }
+});
+
+// ---------- Mode démo (administrateurs) ----------
+test('mode démo : un admin (document admins/{uid}) publie sans IA ni métadonnées, pour 1 h, hors quota', async () => {
+  docs['admins/u1'] = { role: { stringValue: 'admin' } };
+  const r = await appel(demande({ demo: true, exif: {}, appareil: {} }));
+  assert.equal(r.status, 200);
+  assert.equal(r.statut, 'publie');
+  assert.equal(r.verif.statut, 'demo');
+  assert.equal(appelsGemini, 0);
+  const s = docs[`signalements/${r.id}`];
+  assert.equal(s.demo.booleanValue, true);
+  const duree = Date.parse(s.expiresAt.timestampValue) - Date.parse(s.createdAt.timestampValue);
+  assert.equal(duree, 60 * 60_000);
+  assert.equal(docs['quotas/u1'], undefined);
+  assert.equal(docs[`notifications_admin/${r.id}`], undefined);
+});
+test('mode démo : refusé à un utilisateur qui n’est pas administrateur', async () => {
+  const r = await appel(demande({ demo: true }));
+  assert.equal(r.status, 403);
+  assert.equal(r.statut, 'refuse');
+  assert.equal(commits.length, 0);
+  assert.equal(appelsGemini, 0);
+});
+test('mode démo : admin par email seulement si l’email est vérifié', async () => {
+  const nonVerifie = await appel(demande({ demo: true }), jeton('u2', { email: 'ahmed.hajsaid@supcom.tn' }));
+  assert.equal(nonVerifie.status, 403);
+  const verifie = await appel(demande({ demo: true }), jeton('u2', { email: 'ahmed.hajsaid@supcom.tn', email_verified: true }));
+  assert.equal(verifie.statut, 'publie');
 });

@@ -10,6 +10,10 @@
 // Puis il publie le signalement (Firestore) et crée une notification pour l'admin, qui peut le supprimer.
 // Si l'IA hésite : on demande une nouvelle photo ; si elle hésite encore, on publie quand même.
 //
+// Mode démo (bouton 🎬, administrateurs seulement) : la demande porte « demo: true ». Le serveur vérifie que
+// l'utilisateur est administrateur (document admins/{uid}, ou email vérifié de ADMIN_EMAILS), puis publie
+// sans contrôle des métadonnées ni de l'IA, hors quota, pour une heure seulement (verif.statut = 'demo').
+//
 // La clé Gemini et le compte de service Firebase restent ici, jamais dans l'app.
 
 // ---------- Point d'entrée ----------
@@ -50,6 +54,9 @@ export function config(env) {
     siIaIndisponible: env.SI_IA_INDISPONIBLE === 'refuser' ? 'refuser' : 'publier',
     iaDelaiMs: Number(env.IA_DELAI_MS || 12_000), // au-delà, l'appel est abandonné
     iaPauseMs: Number(env.IA_PAUSE_MS ?? 1_000),  // attente avant le nouvel essai
+    // Administrateurs par email (email vérifié obligatoire), en plus des documents admins/{uid}
+    adminEmails: String(env.ADMIN_EMAILS || 'ahmed.hajsaid@supcom.tn').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
+    demoDureeMin: Number(env.DEMO_DUREE_MIN || 60), // durée de vie d'un signalement publié en mode démo
   };
 }
 
@@ -72,6 +79,14 @@ async function traiter(request, env) {
 
   const fs = new Firestore(cfg, env);
   const maintenant = Date.now();
+
+  // Mode démo : réservé aux administrateurs, sans métadonnées ni IA, visible une heure
+  if (d.demo === true) {
+    if (!(await estAdmin(user, fs, cfg))) {
+      return { status: 403, body: { statut: 'refuse', raison: 'Le mode démo est réservé aux administrateurs.', etape: 'demo' } };
+    }
+    return publierDemo(d, user, fs, cfg, maintenant);
+  }
 
   // 2. Limite par jour (heure de Tunis)
   const jour = jourTunis(maintenant);
@@ -172,6 +187,39 @@ export function validerDemande(d) {
   if (typeof d.photo !== 'string' || !d.photo.startsWith('data:image/jpeg;base64,')) return 'Une photo prise sur place est obligatoire.';
   if (d.photo.length > 400_000) return 'Photo trop lourde.';
   return '';
+}
+
+// ---------- Mode démo ----------
+/** Administrateur : document admins/{uid}, ou email vérifié de la liste (mêmes règles que firestore.rules). */
+export async function estAdmin(user, fs, cfg) {
+  if (user.emailVerifie && user.email && cfg.adminEmails.includes(user.email.toLowerCase())) return true;
+  return !!(await fs.get(`admins/${user.uid}`));
+}
+
+async function publierDemo(d, user, fs, cfg, maintenant) {
+  const id = idAleatoire();
+  const createdAt = new Date(maintenant);
+  const verif = {
+    statut: 'demo',
+    raison: `Publié en mode démo par un administrateur, sans vérification par l’IA. Retiré au bout de ${cfg.demoDureeMin} min.`,
+    le: createdAt,
+  };
+  await fs.commit([
+    fs.ecrire(`signalements/${id}`, {
+      type: d.type,
+      lat: arrondi(d.lat), lng: arrondi(d.lng),
+      authorId: user.uid,
+      createdAt,
+      expiresAt: new Date(maintenant + cfg.demoDureeMin * 60_000),
+      confirmations: 0,
+      infirmations: 0,
+      hasPhoto: true,
+      demo: true,
+      verif,
+    }),
+    fs.ecrire(`signalements/${id}/photos/main`, { data: d.photo, createdAt }),
+  ]);
+  return { status: 200, body: { statut: 'publie', id, demo: true, verif: { statut: 'demo', raison: verif.raison } } };
 }
 
 // ---------- 3. Métadonnées ----------
@@ -322,7 +370,7 @@ export async function verifierJeton(token, cfg, maintenant = Date.now()) {
   if (!ok) return null;
   if (cfg.emulateur) {
     // L'émulateur Auth émet des jetons non signés (alg "none") : acceptés uniquement en mode émulateur.
-    return { uid: p.sub, email: p.email || '' };
+    return { uid: p.sub, email: p.email || '', emailVerifie: p.email_verified === true };
   }
   if (header.alg !== 'RS256' || parts.length !== 3) return null;
   if (cacheJwk.exp < maintenant) {
@@ -337,7 +385,7 @@ export async function verifierJeton(token, cfg, maintenant = Date.now()) {
   const valide = await crypto.subtle.verify(
     'RSASSA-PKCS1-v1_5', cle, b64urlOctets(parts[2]), new TextEncoder().encode(`${parts[0]}.${parts[1]}`),
   );
-  return valide ? { uid: p.sub, email: p.email || '' } : null;
+  return valide ? { uid: p.sub, email: p.email || '', emailVerifie: p.email_verified === true } : null;
 }
 
 // ---------- Firestore (API REST) ----------

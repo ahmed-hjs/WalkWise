@@ -37,7 +37,7 @@ export class ProfilPage {
   readonly reportUi = REPORT_UI;
   readonly statutLabel: Record<StatutSignalement, string> = { actif: 'Actif', retire: 'Retiré', expire: 'Expiré' };
   readonly verdictLabel: Record<VerifStatut, string> = {
-    conforme: 'Photo conforme', incertain: 'Photo incertaine', non_verifie: 'Non analysée',
+    conforme: 'Photo conforme', incertain: 'Photo incertaine', non_verifie: 'Non analysée', demo: 'Démo · sans IA',
   };
 
   // ---------- Préférences (stockées sur l'appareil, avec ou sans compte) ----------

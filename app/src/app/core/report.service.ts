@@ -70,6 +70,8 @@ export interface NewReport {
   photo: string;
   /** Métadonnées lues dans le fichier original (lirePhotoMeta) et position du téléphone à la prise. */
   meta: PhotoMeta;
+  /** Mode démo (administrateurs) : le serveur publie sans IA, pour une heure. */
+  demo?: boolean;
 }
 
 /** Métadonnées de la prise de vue, vérifiées par le serveur (date récente, lieu proche du signalement). */
@@ -80,7 +82,7 @@ export interface PhotoMeta {
 
 /** Réponse du serveur de vérification. */
 export type VerifResult =
-  | { statut: 'publie'; id: string; code: string; verif: { statut: string; raison?: string; ia?: 'indisponible' }; restant?: number }
+  | { statut: 'publie'; id: string; code: string; verif: { statut: string; raison?: string; ia?: 'indisponible' }; restant?: number; demo?: boolean }
   | { statut: 'reprendre' | 'refuse' | 'limite' | 'erreur'; raison: string; etape?: string };
 
 /** Adresse du serveur de vérification (même hôte que les émulateurs en développement). */
@@ -141,6 +143,7 @@ export class ReportService {
           photo: input.photo,
           exif: input.meta.exif,
           appareil: input.meta.appareil,
+          ...(input.demo ? { demo: true } : {}),
         }),
       });
     } catch {
@@ -246,7 +249,9 @@ export class ReportService {
       confirmations: (cur.confirmations ?? 0) + (value === 'confirm' ? 1 : 0) - (before === 'confirm' ? 1 : 0),
       infirmations: (cur.infirmations ?? 0) + (value === 'infirm' ? 1 : 0) - (before === 'infirm' ? 1 : 0),
     };
-    if (value === 'confirm' && before !== 'confirm') {
+    // Un signalement de démo reste limité à son heure : les confirmations ne le prolongent pas
+    const demo = cur.demo === true || cur.verif?.statut === 'demo';
+    if (value === 'confirm' && before !== 'confirm' && !demo) {
       // Marge de 90 s : la règle compare à l'heure du serveur, pas à l'horloge du téléphone.
       const wanted = Math.min(
         Date.now() + REPORT_TTL_HOURS * HOUR - 90_000,

@@ -95,7 +95,7 @@ h1 { margin: 0; font-size: 36px; font-weight: 800; color: var(--ww-ink); }
   .ms-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 3px; }
   .tag { font-style: normal; font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 12px; background: #F1F5F9; color: var(--ww-muted);
     &.s-actif { background: #DCFCE7; color: #166534; } &.s-retire { background: #FEE2E2; color: #B91C1C; }
-    &.v-conforme { background: #DBEAFE; color: #1E3A8A; } &.v-incertain { background: var(--ww-sun-soft); color: var(--ww-sun-ink); } }
+    &.v-conforme { background: #DBEAFE; color: #1E3A8A; } &.v-incertain { background: var(--ww-sun-soft); color: var(--ww-sun-ink); } &.v-demo { background: #F5F3FF; color: #5B21B6; } }
 }
 
 // Connexion

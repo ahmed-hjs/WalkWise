@@ -32,9 +32,11 @@ export interface Signalement {
   verif?: VerifInfo;
   /** Décision de l'admin sur un signalement contesté (« Garder » : les « Infirmer » sont effacés). */
   moderation?: { statut: 'garde'; le: Timestamp };
+  /** Publié en mode démo par un administrateur (sans vérification IA), visible une heure seulement. */
+  demo?: boolean;
 }
 
-export type VerifStatut = 'conforme' | 'incertain' | 'non_verifie';
+export type VerifStatut = 'conforme' | 'incertain' | 'non_verifie' | 'demo';
 export interface VerifInfo {
   statut: VerifStatut;
   raison?: string;

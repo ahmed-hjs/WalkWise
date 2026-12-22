@@ -116,6 +116,7 @@ WalkWise/
 │   └── zones_pluie.json             # zones de flaques et de boue par temps de pluie
 ├── scripts/
 │   ├── seed.mjs                     # charge data/*.json dans l'émulateur ou le vrai projet
+│   ├── compte-admin.mjs             # crée un compte administrateur (ex. compte de démonstration du jury)
 │   └── extraire-batiments.mjs       # bâtiments et arbres -> app/src/assets/ombre/batiments.json
 ├── verif/                           # BACKEND : serveur de vérification (Cloudflare Worker)
 │   ├── src/index.js
@@ -228,6 +229,14 @@ docker compose run --rm -w /workspace dev node scripts/seed.mjs --prod secrets/s
 - côté base : un document `admins/{uid}` dans Firestore ;
 - dans l'interface : son e-mail dans `app/src/app/core/admin.config.ts`.
 
+**Compte administrateur de démonstration** (par exemple pour le jury) : le script crée le compte, marque son e-mail vérifié et écrit `admins/{uid}`. Mot de passe de 6 caractères minimum (règle Firebase).
+
+```bash
+docker compose run --rm -w /workspace dev node scripts/compte-admin.mjs --prod secrets/service-account.json admin@admin.com <mot de passe>
+# Après l'évaluation : supprimer le compte et ses droits
+docker compose run --rm -w /workspace dev node scripts/compte-admin.mjs --prod secrets/service-account.json admin@admin.com --supprimer
+```
+
 ### 7.2 Serveur de vérification (`verif/`)
 
 **En local** : copiez `verif/.dev.vars.example` en `verif/.dev.vars` et mettez-y une clé Gemini gratuite (https://aistudio.google.com). Puis lancez `docker compose up verif`. Sans clé, les signalements sont publiés « non analysés ».
@@ -270,6 +279,8 @@ Détails : [verif/README.md](verif/README.md).
   "appareil": { "lat": 36.8912, "lng": 10.1834, "acc": 12, "t": "2026-12-21T10:42:07Z" } }
 ```
 
+Option `"demo": true` (administrateurs seulement, sinon `403`) : publié sans contrôle des métadonnées ni de l'IA, hors limite du jour, visible 1 h, avec `verif.statut` = `demo`.
+
 Étapes : jeton valide → moins de 5 signalements aujourd'hui → photo prise il y a moins de 15 min, à moins de 150 m → contenu analysé par Gemini → écriture du signalement, de sa photo et d'une notification admin. Réponses :
 
 | `statut` | Signification |
@@ -279,7 +290,7 @@ Détails : [verif/README.md](verif/README.md).
 | `refuse` | Refusé, avec `raison` et `etape` (`metadonnees`, `ia`, `ia_indisponible`) |
 | `limite` | 5 signalements publiés aujourd'hui |
 
-Codes HTTP : `200`, `400` (demande invalide), `401` (pas connecté), `404`, `500`.
+Codes HTTP : `200`, `400` (demande invalide), `401` (pas connecté), `403` (mode démo sans être admin), `404`, `500`.
 
 ### Données (Firestore, via le SDK)
 
@@ -322,7 +333,7 @@ Les fichiers `data/*.json` sont la source de vérité. L'admin peut aussi modifi
 # préférences, alertes de pluie, démo, hors ligne, validation des zones
 docker compose run --rm -w /workspace/app dev npx ng test --no-watch
 
-# Serveur de vérification (node:test) : jeton, limite, métadonnées, verdicts de l'IA, Gemini indisponible
+# Serveur de vérification (node:test) : jeton, limite, métadonnées, verdicts de l'IA, Gemini indisponible, mode démo
 docker compose run --rm -w /workspace/verif verif sh -c "npm install && npm test"
 ```
 
@@ -330,7 +341,7 @@ docker compose run --rm -w /workspace/verif verif sh -c "npm install && npm test
 
 ## 11. Menu Démo (présentation)
 
-Le bouton **🎬 Démo** (bordure violette en pointillés) regroupe ce qui sert à la présentation et qu'un utilisateur réel ne voit pas :
+Le bouton **🎬 Démo** (bordure violette en pointillés) regroupe ce qui sert à la présentation et aux tests :
 
 | Option | Effet |
 |---|---|
@@ -338,6 +349,8 @@ Le bouton **🎬 Démo** (bordure violette en pointillés) regroupe ce qui sert 
 | **Moment** : Réel / Jour / Nuit | L'app se croit à 11 h 30 ou à 21 h : ombres, scores et éclairage de la carte visibles quelle que soit l'heure réelle |
 | **Marche simulée** | Pendant la navigation, la position avance seule le long du trajet |
 | **Tester l'alerte de pluie** | Notification d'essai dans 5 secondes (téléphone) |
+
+**Signalement de démonstration (administrateurs)** : sur l'écran Signaler, le bouton **🎬** à côté de « Valider le signalement » publie sans vérification par l'IA ni contrôle de la photo, pour **1 heure** seulement (badge « 🎬 Démo · 1 h », les confirmations ne le prolongent pas). Le serveur refuse ce mode à tout compte qui n'est pas administrateur : le bouton seul ne donne aucun droit.
 
 ---
 

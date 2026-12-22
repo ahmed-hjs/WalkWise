@@ -18,7 +18,7 @@ type PosKind = 'gps' | 'manual' | 'photo' | 'none';
 /** Distance maximale photo - signalement acceptée par le serveur de vérification (verif/, DISTANCE_MAX_M). */
 const PHOTO_DIST_MAX = 150;
 interface LL { lat: number; lng: number; }
-interface Done { id: string; code: string; type: ReportType; place: string; at: LL; verif: string; iaIndispo?: boolean; restant?: number; }
+interface Done { id: string; code: string; type: ReportType; place: string; at: LL; verif: string; iaIndispo?: boolean; restant?: number; demo?: boolean; }
 
 /**
  * Onglet « Signalement » : écran 6 du prototype (formulaire en 2 clics) puis écran 7 (confirmation).
@@ -233,7 +233,11 @@ export class SignalerPage implements OnDestroy {
   }
 
   // ---------- Envoi ----------
-  async submit() {
+  /**
+   * demo = true (bouton 🎬, administrateurs seulement) : le serveur publie sans vérification IA, pour une heure.
+   * Le serveur revérifie que l'utilisateur est administrateur : le bouton seul ne donne aucun droit.
+   */
+  async submit(demo = false) {
     const type = this.type();
     const pos = this.pos();
     if (!type || !pos || this.submitting()) return;
@@ -252,12 +256,12 @@ export class SignalerPage implements OnDestroy {
         this.photoError.set('Prenez une photo du problème, sur place.');
         return;
       }
-      const res = await this.reports.create({ type, lat: pos.lat, lng: pos.lng, photo, meta: this.photoMeta });
+      const res = await this.reports.create({ type, lat: pos.lat, lng: pos.lng, photo, meta: this.photoMeta, demo });
       if (res.statut === 'publie') {
         this.retake.set('');
         this.done.set({
           id: res.id, code: res.code, type, place: this.place(), at: pos, verif: res.verif.statut,
-          iaIndispo: res.verif.ia === 'indisponible', restant: res.restant,
+          iaIndispo: res.verif.ia === 'indisponible', restant: res.restant, demo: res.verif.statut === 'demo',
         });
         this.step.set('done');
       } else if (res.statut === 'reprendre') {

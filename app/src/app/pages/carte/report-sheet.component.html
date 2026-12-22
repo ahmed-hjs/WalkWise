@@ -23,6 +23,9 @@
     } @else {
       <span class="badge"><ww-icon name="clock" [size]="18" /> À confirmer</span>
     }
+    @if (report().verif?.statut === 'demo') {
+      <span class="badge demo" title="Publié en mode démo par un administrateur, sans vérification IA">🎬 Démo · 1 h</span>
+    }
     @if (report().verif?.statut === 'non_verifie') {
       <span class="badge grey" title="L’IA n’a pas pu analyser la photo">Photo non analysée</span>
     }
