@@ -3,13 +3,13 @@
 **Marcher à l'ombre, au sec et en sécurité.** WalkWise est une application mobile qui propose aux piétons l'itinéraire le plus **confortable**, et pas seulement le plus court : à l'ombre quand il fait chaud, en évitant les flaques et les zones inondées quand il pleut, en tenant compte des obstacles signalés par la communauté.
 
 Projet **Mobile Dev Project**, SUP'COM. Zone pilote : **Technopôle d'El Ghazala** (Ariana).
-Équipe : Ahmed Haj Said, Nou, Rawand, Anas, Chayma.
+Équipe : Ahmed Haj Said, Nour Allani, Rawand Laouini, Anas Saoudi, Chayma Azzabou.
 
 | | |
 |---|---|
 | **Essayer l'app en ligne** | https://walkwise-tunisia.web.app (même code que les apps Android et iPhone) |
 | **Code source** | https://github.com/ahmed-hjs/WalkWise |
-| **APK Android** | fourni avec le dépôt du projet (`app-release.apk`) |
+| **APK Android** | https://github.com/ahmed-hjs/WalkWise/releases/latest (fichier `.apk` de la dernière version) |
 
 ---
 
@@ -192,12 +192,14 @@ Le site est publié sur https://walkwise-tunisia.web.app. Raccourci : `cd app &&
 ```bash
 # Production (vrai Firebase), APK signé avec la clé de secrets/ (voir section 12)
 docker compose run --rm -w /workspace/app dev npx ng build
-cd app && npx cap sync
-cd android && ./gradlew assembleRelease
+docker compose run --rm -w /workspace/app dev npx cap sync android
+cd app/android
+JAVA_HOME="$(/usr/libexec/java_home -v 21)" ./gradlew assembleRelease
 #   -> app/android/app/build/outputs/apk/release/app-release.apk
 ```
 
-- **Sur Mac**, si `java` est introuvable : `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew assembleRelease`.
+- **Java 21 obligatoire** pour Gradle 8.14 : le Java fourni avec les versions récentes d'Android Studio (Java 25) échoue avec `Unsupported class file major version 69`. Installation sur Mac : `brew install --cask temurin@21` (ou Temurin 21 sur adoptium.net). Sous Linux ou Windows, faire pointer `JAVA_HOME` vers un JDK 21.
+- Après un essai avec un autre Java, arrêter l'ancien Gradle : `./gradlew --stop`.
 - **Pour tester avec les émulateurs du PC** : faites un build de développement, puis `WALKWISE_DEV=1 npx cap sync` (raccourci `npm run cap:dev`). Lancez ensuite l'app depuis Android Studio, et réglez l'adresse IP du PC dans le menu Démo.
 
 ### 6.4 Application iPhone (IPA)
